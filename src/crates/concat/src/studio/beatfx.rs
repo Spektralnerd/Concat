@@ -785,6 +785,17 @@ impl Studio {
         };
         let every = Every::parse(every);
         let part = Part::parse(part);
+        // A grid found before loudness was kept knows no parts.
+        if part != Part::All
+            && !self.timeline().clips.iter().any(|clip| {
+                self.sounding_media(clip)
+                    .and_then(|media| media.beats.as_ref())
+                    .is_some_and(|grid| !grid.loudness.is_empty())
+            })
+        {
+            self.notify(&t("beatcut.detectAgain"), true);
+            return;
+        }
         let frame = self.frame_seconds();
         let strength = f64::from(strength.clamp(0.0, 100.0)) / 100.0;
         let decay = f64::from(decay.clamp(1, 48)) * frame;
