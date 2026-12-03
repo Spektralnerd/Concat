@@ -721,8 +721,23 @@ impl Studio {
         if let Some(view) = self.scenes.as_mut() {
             view.picked = left.clone();
         }
+        // Fork: a scene shorter than its gap leaves part of it empty - said,
+        // not stopped: slowing it is the person's call.
+        let tolerance = 0.5 / f64::from(self.frame_rate().max(1.0));
+        let short = scenes
+            .iter()
+            .zip(slots)
+            .filter(|((_, length), slot)| {
+                let room = slot.end - slot.start;
+                *length < room - tolerance
+                    && (!slow || *length / room < concat_project::model::ranges::MIN_SPEED)
+            })
+            .count();
         if !left.is_empty() {
             self.notify(&tf("scenes.rhythmLeft", &[&left.len()]), true);
+        } else if short > 0 {
+            let hint = if slow { "scenes.shortSlowest" } else { "scenes.shortHint" };
+            self.notify(&tf(hint, &[&short]), false);
         }
     }
 

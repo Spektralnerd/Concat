@@ -28,7 +28,7 @@ import { PhoneCanvas } from "canvas.slint";
 import { Sounds, SoundList, VoiceList } from "../workspace/audio-page.slint";
 import { NumberField } from "../primitives/number-field.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
-import { Progress } from "../primitives/modal.slint";
+import { Field, Progress } from "../primitives/modal.slint";
 import { Focus } from "../util.slint";
 
 // The editor as a phone shows it: one screen, held upright, driven by a
@@ -1583,6 +1583,23 @@ export component PhoneEditor inherits Rectangle {
                 current: root.sheet == "clip-beatfx";
                 clicked => { root.show("clip-beatfx", true); }
             }
+            // Fork: effect packages of one's own, and many clips at once.
+            if root.is-picture || root.kind == ClipKind.text || root.kind == ClipKind.shape: ToolItem {
+                glyph: Glyph.sliders;
+                label: I18n.t("stacks.title");
+                current: root.sheet == "clip-stacks";
+                clicked => { root.show("clip-stacks", true); }
+            }
+            if !Editor.selected-clip.batch-volume: ToolItem {
+                glyph: Glyph.check;
+                label: I18n.t("select.lane");
+                clicked => { Editor.select-lane(); }
+            }
+            if !Editor.selected-clip.batch-volume: ToolItem {
+                glyph: Glyph.check;
+                label: I18n.t("select.similar");
+                clicked => { Editor.select-similar(); }
+            }
             ToolItem {
                 glyph: Glyph.copy;
                 label: I18n.t("phone.duplicate");
@@ -2352,6 +2369,65 @@ export component PhoneEditor inherits Rectangle {
             }
         }
 
+        // ── Fork: effect packages of one's own ──
+        if root.sheet == "clip-stacks": stacks := VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            property <string> name;
+
+            SheetNote {
+                text: I18n.t("stacks.what");
+            }
+            Field {
+                value: stacks.name;
+                placeholder: I18n.t("stacks.namePlaceholder");
+                edited(text) => { stacks.name = text; }
+            }
+            SheetButton {
+                glyph: Glyph.plus;
+                primary: true;
+                label: I18n.t("stacks.save");
+                clicked => {
+                    Editor.stacks-save(stacks.name);
+                    Focus.release();
+                }
+            }
+            if Editor.fx-stacks.length == 0: SheetNote {
+                text: I18n.t("stacks.none");
+            }
+            for name[index] in Editor.fx-stacks: VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: name;
+                    color: Theme.fg;
+                    font-size: Theme.fs-lg;
+                    font-weight: Theme.weight-title;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    SheetButton {
+                        horizontal-stretch: 1;
+                        glyph: Glyph.plus;
+                        label: I18n.t("stacks.add");
+                        clicked => { Editor.stacks-apply(index, false); }
+                    }
+                    SheetButton {
+                        horizontal-stretch: 1;
+                        glyph: Glyph.sliders;
+                        label: I18n.t("stacks.replace");
+                        clicked => { Editor.stacks-apply(index, true); }
+                    }
+                    SheetButton {
+                        width: 56px;
+                        glyph: Glyph.trash;
+                        label: "";
+                        clicked => { Editor.stacks-remove(index); }
+                    }
+                }
+            }
+        }
+
         // ── Fork: an edit's cuts, the lines another film is cut to ──
         if root.sheet == "clip-cuts": VerticalLayout {
             padding: 12px;
@@ -2439,6 +2515,18 @@ export component PhoneEditor inherits Rectangle {
                 label: I18n.t("cuts.show");
                 checked: !Editor.selected-clip.cuts-hidden;
                 toggled(on) => { Editor.cuts-set-hidden(!on); }
+            }
+            // Fork: the edit as a template - its white flashes and zoom
+            // punches laid over it, its cuts the gaps for the scenes.
+            if Editor.selected-clip.cuts-found && Editor.selected-clip.cuts-progress < 0: SheetNote {
+                text: I18n.t2("template.found", Editor.selected-clip.cuts-flashes, Editor.selected-clip.cuts-punches);
+            }
+            if Editor.selected-clip.cuts-found && Editor.selected-clip.cuts-progress < 0
+                && (Editor.selected-clip.cuts-flashes > 0 || Editor.selected-clip.cuts-punches > 0): SheetButton {
+                glyph: Glyph.wand;
+                primary: true;
+                label: I18n.t("template.make");
+                clicked => { Editor.cuts-template(); }
             }
             if Editor.selected-clip.cuts-found: SheetButton {
                 glyph: Glyph.trash;

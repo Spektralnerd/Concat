@@ -1574,6 +1574,8 @@ impl Studio {
             cuts_found: cuts.found,
             cuts_count: cuts.count,
             cuts_hidden: cuts.hidden,
+            cuts_flashes: cuts.flashes,
+            cuts_punches: cuts.punches,
             slip_footage: slip.footage,
             slip_span: slip.span.into(),
             slip_note: slip.note.into(),
@@ -2007,6 +2009,13 @@ impl Studio {
         editor.set_scenes_fill_slow(scenes.fill_slow);
         editor.set_scenes_sound(scenes.sound);
         editor.set_scenes_only_stars(scenes.only_stars);
+        // Fork: the effect packages, the list kept as it is unless they
+        // changed, so a tap on it is not lost to a new list.
+        let names = self.stack_names();
+        if self.fx_stack_model.iter().ne(names.iter().cloned()) {
+            self.fx_stack_model.set_vec(names);
+        }
+        editor.set_fx_stacks(ModelRc::from(self.fx_stack_model.clone()));
         // Fork: the smooth slow motion queue.
         let queue = self.smooth_queue_readout();
         editor.set_smooth_queue_active(queue.active);

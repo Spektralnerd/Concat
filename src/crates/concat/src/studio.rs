@@ -77,6 +77,7 @@ mod scenes;
 mod slip;
 mod smooth;
 mod speech;
+mod stacks;
 #[cfg(test)]
 mod speed_curve_tests;
 mod stage;
@@ -1315,6 +1316,9 @@ pub struct Studio {
     /// Fork: the song's loud and quiet parts drawn over its clips, by what
     /// each was drawn for; see `Studio::section_paths`.
     section_marks: RefCell<HashMap<String, [SharedString; 3]>>,
+    /// Fork: the effect packages' names as the sheet lists them; see
+    /// `stacks`.
+    fx_stack_model: Rc<VecModel<SharedString>>,
     /// Fork: the Scenes sheet's film and what is known of its scenes, while
     /// the sheet is up. See `scenes`.
     scenes: Option<scenes::ScenesView>,
@@ -3291,6 +3295,7 @@ impl Studio {
             beat_taps: Vec::new(),
             beat_tapped: 0.0,
             section_marks: RefCell::new(HashMap::new()),
+            fx_stack_model: Rc::new(VecModel::default()),
             scenes: None,
             cut_jobs: HashMap::new(),
             cut_cancels: HashMap::new(),

@@ -31,20 +31,35 @@ pub struct CutMarks {
     /// Kept off the lanes, and so snapping nothing.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Fork: when the edit flashes white, in seconds into the file, rising
+    /// - found with its cuts, for a template of the edit.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "crate::model::wire::list")]
+    pub flashes: Vec<f64>,
+    /// Fork: when the edit punches in, in seconds into the file, rising.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "crate::model::wire::list")]
+    pub punches: Vec<f64>,
 }
 
 impl CutMarks {
     /// Every number in it, for the check that none is NaN or infinite.
     pub fn numbers(&self) -> impl Iterator<Item = f64> + '_ {
-        self.times.iter().copied()
+        self.times
+            .iter()
+            .chain(&self.flashes)
+            .chain(&self.punches)
+            .copied()
     }
 
     /// The times sorted, with duplicates and anything below zero or not a
     /// number dropped.
     pub fn tidy(&mut self) {
-        self.times.retain(|time| time.is_finite() && *time >= 0.0);
-        self.times.sort_by(f64::total_cmp);
-        self.times.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        for list in [&mut self.times, &mut self.flashes, &mut self.punches] {
+            list.retain(|time| time.is_finite() && *time >= 0.0);
+            list.sort_by(f64::total_cmp);
+            list.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        }
     }
 }
 
@@ -770,6 +785,7 @@ mod tests {
         let marks = CutMarks {
             times: vec![5.0, 1.0, 3.0, 3.0, f64::NAN, 9.0],
             hidden: false,
+            ..CutMarks::default()
         };
         let mut tidy = marks.clone();
         tidy.tidy();

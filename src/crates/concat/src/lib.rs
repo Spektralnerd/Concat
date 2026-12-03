@@ -1187,6 +1187,24 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_cuts_clear(on_window!(|state| {
         state.cuts_clear();
     }));
+    editor.on_cuts_template(on_window!(|state| {
+        state.cuts_template();
+    }));
+    editor.on_stacks_save(on_window!(|state, name: SharedString| {
+        state.stacks_save(&name);
+    }));
+    editor.on_stacks_apply(on_window!(|state, index: i32, replace: bool| {
+        state.stacks_apply(index, replace);
+    }));
+    editor.on_stacks_remove(on_window!(|state, index: i32| {
+        state.stacks_remove(index);
+    }));
+    editor.on_select_lane(on_window!(|state| {
+        state.select_lane();
+    }));
+    editor.on_select_similar(on_window!(|state| {
+        state.select_similar();
+    }));
     // Fork: a cut's people shown first, and effects on the beats.
     editor.on_reveal_add(on_window!(|state, frames: i32, stops: f32, white: f32| {
         state.reveal_add(frames, stops, white);

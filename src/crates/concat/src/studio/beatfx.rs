@@ -32,6 +32,10 @@ const EXPOSURE: &str = "concat.exposure";
 /// The package that turns them white: every channel's curve flat at white.
 const ADJUST: &str = "concat.adjust";
 const SHAKE: &str = "concat.beat-shake";
+/// Fork: the one-hit punch a template's zoom punches are made of.
+const IMPACT: &str = "concat.impact";
+/// How long a template's punch layer runs.
+const PUNCH_SECONDS: f64 = 0.5;
 /// How soft a revealed person's edge is: crisp, as the look has it.
 const REVEAL_FEATHER: f64 = 0.005;
 
@@ -263,6 +267,8 @@ impl Studio {
             cuts: Some(CutMarks {
                 times,
                 hidden: false,
+                // A film's flashes and punches stay, if the song is one.
+                ..media.cuts.clone().unwrap_or_default()
             }),
         });
         log::info!("beat cut: {count} cuts on {} by {how}", media.name);
@@ -363,6 +369,156 @@ impl Studio {
             Some(lane) => Some(lane),
             None => self.apply_in(Some(gesture), Command::AddTrack { bottom: false }),
         }
+    }
+
+    /// Fork: white frames on `lane` over `spans`, each fading from
+    /// `strength` to nothing; how many were laid.
+    fn lay_flashes(&mut self, lane: &str, spans: &[(f64, f64)], strength: f64, gesture: &str) -> usize {
+        let style = ShapeStyle {
+            kind: ShapeKind::Square,
+            width: 2.2,
+            height: 1.2,
+            fill: "#ffffff".into(),
+            ..ShapeStyle::default()
+        };
+        let mut laid = 0;
+        for &(at, end) in spans {
+            let Some(id) = self.apply_in(
+                Some(gesture),
+                Command::AddShapeClip {
+                    track_id: Some(lane.to_owned()),
+                    above: false,
+                    start: at,
+                    style: Some(style.clone()),
+                    duration: Some(end - at),
+                    name: t("beatfx.flashName"),
+                },
+            ) else {
+                continue;
+            };
+            for (key_at, value) in [(0.0, strength), (1.0, 0.0)] {
+                self.apply_in(
+                    Some(gesture),
+                    Command::SetClipKey {
+                        clip_id: id.clone(),
+                        property: KeyProperty::Opacity,
+                        at: key_at,
+                        value,
+                        ease: KeyEase::LINEAR,
+                    },
+                );
+            }
+            laid += 1;
+        }
+        laid
+    }
+
+    // ── a template from an edit ──
+
+    /// Fork: an edit made a template of itself: over its clip, white frames
+    /// where it flashes and Impact layers where it punches in, each on a
+    /// lane of its own at the top, with an empty lane under them for the
+    /// scenes - its cuts staying the gaps the Scenes sheet fills. Needs the
+    /// edit's cuts read first (the Cuts sheet). One undo step.
+    pub fn cuts_template(&mut self) {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
+            self.notify(&t("template.pickEdit"), true);
+            return;
+        };
+        let Some(marks) = self
+            .project()
+            .media_by_id(&clip.media_id)
+            .and_then(|media| media.cuts.clone())
+            .filter(|_| clip.kind == model::ClipKind::Video)
+        else {
+            self.notify(&t("template.readFirst"), true);
+            return;
+        };
+        let frame = self.frame_seconds();
+        let on_timeline = |times: &[f64]| -> Vec<f64> {
+            let mut out: Vec<f64> = times.iter().filter_map(|&time| timeline_of(&clip, time)).collect();
+            out.sort_by(f64::total_cmp);
+            out
+        };
+        let flashes = on_timeline(&marks.flashes);
+        let punches = on_timeline(&marks.punches);
+        if flashes.is_empty() && punches.is_empty() {
+            self.notify(&t("template.nothing"), true);
+            return;
+        }
+        // Each hit runs to its length, or to the next of its kind.
+        let spans_of = |times: &[f64], length: f64| -> Vec<(f64, f64)> {
+            times
+                .iter()
+                .enumerate()
+                .map(|(index, &at)| {
+                    let end = times.get(index + 1).map_or(at + length, |next| next.min(at + length));
+                    (at, end.max(at + frame))
+                })
+                .collect()
+        };
+        let gesture = format!("template {}", self.revision);
+        self.flush_commit();
+        // The scenes' lane first, so a fill finds it under the hits.
+        if self.apply_in(Some(&gesture), Command::AddTrack { bottom: false }).is_none() {
+            return;
+        }
+        let mut flashed = 0;
+        if !flashes.is_empty() {
+            let Some(lane) = self.apply_in(Some(&gesture), Command::AddTrack { bottom: false }) else {
+                return;
+            };
+            flashed = self.lay_flashes(&lane, &spans_of(&flashes, 3.0 * frame), 0.85, &gesture);
+        }
+        let mut punched = 0;
+        if !punches.is_empty() {
+            let Some(lane) = self.apply_in(Some(&gesture), Command::AddTrack { bottom: false }) else {
+                return;
+            };
+            for (at, end) in spans_of(&punches, PUNCH_SECONDS) {
+                let Some(id) = self.apply_in(
+                    Some(&gesture),
+                    Command::AddLayerClip {
+                        track_id: Some(lane.clone()),
+                        start: at,
+                        duration: Some(end - at),
+                        effect_id: IMPACT.to_owned(),
+                        name: t("template.punchName"),
+                        sound: false,
+                    },
+                ) else {
+                    continue;
+                };
+                let Some(chain) = self.clip(&id).map(|layer| layer.video_effects.clone()) else {
+                    continue;
+                };
+                let chain: Vec<AppliedFilter> = chain
+                    .into_iter()
+                    .map(|mut link| {
+                        if link.id == IMPACT {
+                            for (key, value) in [("amount", 30.0), ("length", 0.35), ("punch", 45.0), ("blur", 40.0)] {
+                                link.params.insert(key.into(), value);
+                            }
+                        }
+                        link
+                    })
+                    .collect();
+                self.apply_in(
+                    Some(&gesture),
+                    Command::UpdateClip {
+                        clip_id: id,
+                        patch: ClipPatch {
+                            video_effects: Some(chain),
+                            ..ClipPatch::default()
+                        },
+                    },
+                );
+                punched += 1;
+            }
+        }
+        self.end_gesture();
+        log::info!("template: {flashed} flashes, {punched} punches over {}", clip.name);
+        self.notify(&tf("template.done", &[&flashed, &punched]), false);
     }
 
     fn track_index(&self, track_id: &str) -> Option<usize> {
@@ -649,44 +805,15 @@ impl Studio {
                     self.notify(&t("beatfx.noneInside"), true);
                     return;
                 }
-                let Some(lane) = self.lane_free_above(None, &spans, &gesture) else {
+                // Over the clips flashed, never under them.
+                let floor = targets
+                    .iter()
+                    .filter_map(|clip| self.track_index(&clip.track_id))
+                    .max();
+                let Some(lane) = self.lane_free_above(floor, &spans, &gesture) else {
                     return;
                 };
-                let style = ShapeStyle {
-                    kind: ShapeKind::Square,
-                    width: 2.2,
-                    height: 1.2,
-                    fill: "#ffffff".into(),
-                    ..ShapeStyle::default()
-                };
-                for (at, end) in spans {
-                    let Some(id) = self.apply_in(
-                        Some(&gesture),
-                        Command::AddShapeClip {
-                            track_id: Some(lane.clone()),
-                            above: false,
-                            start: at,
-                            style: Some(style.clone()),
-                            duration: Some(end - at),
-                            name: t("beatfx.flashName"),
-                        },
-                    ) else {
-                        continue;
-                    };
-                    for (key_at, value) in [(0.0, strength), (1.0, 0.0)] {
-                        self.apply_in(
-                            Some(&gesture),
-                            Command::SetClipKey {
-                                clip_id: id.clone(),
-                                property: KeyProperty::Opacity,
-                                at: key_at,
-                                value,
-                                ease: KeyEase::LINEAR,
-                            },
-                        );
-                    }
-                    hits += 1;
-                }
+                hits += self.lay_flashes(&lane, &spans, strength, &gesture);
             }
             "exposure" | "strobe" | "zoom" | "shake" => {
                 let mut commands = Vec::new();

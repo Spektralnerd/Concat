@@ -24,6 +24,9 @@ pub(super) struct CutReadout {
     pub found: bool,
     pub count: i32,
     pub hidden: bool,
+    /// Fork: the white flashes and zoom punches read with the cuts.
+    pub flashes: i32,
+    pub punches: i32,
 }
 
 /// The fewest pixels between two cut lines for them to be drawn.
@@ -145,17 +148,32 @@ impl Studio {
             }
         };
         let fps = found.fps.max(1.0);
-        let times: Vec<f64> = found.cuts.iter().map(|&cut| cut as f64 / fps).collect();
+        let seconds = |frames: &[u64]| frames.iter().map(|&frame| frame as f64 / fps).collect::<Vec<f64>>();
+        let times = seconds(&found.cuts);
+        let flashes = seconds(&found.flashes);
+        let punches = seconds(&found.punches);
         let count = times.len();
-        log::info!("cuts: {count} cuts in {} frames", found.frames);
+        log::info!(
+            "cuts: {count} cuts, {} flashes, {} punches in {} frames",
+            flashes.len(),
+            punches.len(),
+            found.frames
+        );
+        let told = if flashes.is_empty() && punches.is_empty() {
+            tf("cuts.found", &[&count])
+        } else {
+            tf("cuts.foundMore", &[&count, &flashes.len(), &punches.len()])
+        };
         self.apply(Command::SetMediaCuts {
             media_id,
             cuts: Some(CutMarks {
                 times,
                 hidden: false,
+                flashes,
+                punches,
             }),
         });
-        self.notify(&tf("cuts.found", &[&count]), false);
+        self.notify(&told, false);
     }
 
     /// Stops the reading of the selected clip's file.
@@ -296,6 +314,8 @@ impl Studio {
             found: marks.is_some(),
             count: marks.map_or(0, |marks| marks.times.len() as i32),
             hidden: marks.is_some_and(|marks| marks.hidden),
+            flashes: marks.map_or(0, |marks| marks.flashes.len() as i32),
+            punches: marks.map_or(0, |marks| marks.punches.len() as i32),
         }
     }
 

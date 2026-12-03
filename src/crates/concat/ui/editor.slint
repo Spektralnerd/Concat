@@ -475,6 +475,21 @@ export global Editor {
     callback cuts-cancel();
     callback cuts-set-hidden(hidden: bool);
     callback cuts-clear();
+    /// Fork: the selected edit made a template of itself - its white
+    /// flashes and zoom punches over it on lanes of their own, its cuts the
+    /// gaps for the Scenes sheet.
+    callback cuts-template();
+    /// Fork: effect packages of one's own - the selected clip's effects
+    /// kept under a name; a package laid on the selected clips, on top of
+    /// their effects or in their place; one forgotten - and their names.
+    in-out property <[string]> fx-stacks;
+    callback stacks-save(name: string);
+    callback stacks-apply(index: int, replace: bool);
+    callback stacks-remove(index: int);
+    /// Fork: every clip on the selected one's lane selected, or every clip
+    /// of its kind.
+    callback select-lane();
+    callback select-similar();
     /// Fork: the selected shot's people shown first before its cut - so
     /// many frames ahead, over-exposed by so many stops after a frame of
     /// white this strong (0 to 1); every Freisteller of the timeline set

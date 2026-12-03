@@ -286,10 +286,7 @@ pub fn with_cut(marks: Option<&CutMarks>, source: f64, tolerance: f64) -> Option
     if !source.is_finite() || source < 0.0 {
         return None;
     }
-    let mut marks = marks.cloned().unwrap_or(CutMarks {
-        times: Vec::new(),
-        hidden: false,
-    });
+    let mut marks = marks.cloned().unwrap_or_default();
     if marks
         .times
         .iter()
@@ -318,6 +315,7 @@ mod tests {
         let marks = CutMarks {
             times: vec![2.0, 4.5, 7.0],
             hidden: false,
+            ..CutMarks::default()
         };
         // The nearest within reach goes; none within reach, nothing.
         assert_eq!(
@@ -419,6 +417,7 @@ mod tests {
                 cuts: Some(CutMarks {
                     times: vec![2.0, 4.5, 7.0],
                     hidden: false,
+                    ..CutMarks::default()
                 }),
             })
             .expect("sets");
@@ -463,6 +462,7 @@ mod tests {
                 cuts: Some(CutMarks {
                     times: vec![2.0, 4.5, 7.0],
                     hidden: true,
+                    ..CutMarks::default()
                 }),
             })
             .expect("sets");
@@ -650,6 +650,7 @@ mod tests {
                 cuts: Some(CutMarks {
                     times: vec![5.0],
                     hidden: false,
+                    ..CutMarks::default()
                 }),
             })
             .expect("sets");

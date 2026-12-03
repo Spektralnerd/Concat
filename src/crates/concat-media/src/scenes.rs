@@ -83,6 +83,12 @@ pub struct Found {
     pub frames: u64,
     /// The first frame of every scene after the first, rising.
     pub cuts: Vec<u64>,
+    /// Fork: the first frame of every white flash - a frame far brighter
+    /// than the few before it, dark again within a few - rising.
+    pub flashes: Vec<u64>,
+    /// Fork: the first frame of every zoom punch - a run of frames each
+    /// grown from the last by a few percent or more - rising.
+    pub punches: Vec<u64>,
 }
 
 /// What the film has to say while it is read.
@@ -136,14 +142,19 @@ pub fn detect(
     };
     let threshold = settings.threshold;
     let mut cuts = Vec::new();
+    let mut marker = Marker::default();
     let mut frames = 0u64;
     let total = film.total;
     let mut said = Instant::now();
     let read = film.each_frame(cancel, |frame| {
         let index = frames;
         frames += 1;
-        let score = analyzer.score(frame).unwrap_or(0.0);
+        let scored = analyzer.score(frame);
+        let score = scored.unwrap_or(0.0);
         let above = score >= threshold;
+        if scored.is_some() {
+            marker.frame(index, analyzer.look(), above);
+        }
         let cut = filter.feed(index, above).filter(|&cut| cut > 0);
         if let Some(keeper) = keeper.as_mut() {
             keeper.frame(index, frame, above, cut, sink);
@@ -170,7 +181,142 @@ pub fn detect(
         frames,
         total: frames,
     });
-    Ok(Some(Found { fps, frames, cuts }))
+    Ok(Some(Found {
+        fps,
+        frames,
+        cuts,
+        flashes: marker.flashes,
+        punches: marker.punches,
+    }))
+}
+
+/// Fork: what a frame shows beside its score.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Look {
+    /// Its mean brightness, 0 to 255.
+    value: f32,
+    /// The scale the frame before is best grown by to match it, and how
+    /// much better that matches than the frame before as it is, 0 to 1.
+    zoom: f32,
+    gain: f32,
+}
+
+/// Fork: brighter than this, a frame may be a flash.
+const FLASH_VALUE: f32 = 200.0;
+/// ...when it is so much brighter than the middle of the frames before.
+const FLASH_JUMP: f32 = 45.0;
+/// ...and as much darker again within [`FLASH_FRAMES`].
+const FLASH_DROP: f32 = 35.0;
+const FLASH_FRAMES: u64 = 4;
+/// Fork: grown by this much or more from one frame to the next, a punch.
+const PUNCH_SCALE: f32 = 1.04;
+/// ...when growing matches that much better than standing still.
+const PUNCH_GAIN: f32 = 0.3;
+/// The scales a frame is tried at against the one before.
+const ZOOM_SCALES: [f32; 8] = [0.92, 0.95, 0.975, 1.0, 1.025, 1.05, 1.08, 1.12];
+
+/// Fork: white flashes and zoom punches, told from the frames as they are
+/// read.
+#[derive(Default)]
+struct Marker {
+    /// The brightness of the last few frames.
+    values: VecDeque<f32>,
+    /// A flash begun: its first frame and its brightest.
+    pending: Option<(u64, f32)>,
+    flashes: Vec<u64>,
+    punches: Vec<u64>,
+    /// The last frame a punch under way still counts as going on to.
+    zooming_until: Option<u64>,
+}
+
+impl Marker {
+    fn frame(&mut self, index: u64, look: Look, cut: bool) {
+        match self.pending {
+            Some((frame, peak)) => {
+                if look.value <= peak - FLASH_DROP {
+                    self.flashes.push(frame);
+                    self.pending = None;
+                } else if index.saturating_sub(frame) > FLASH_FRAMES {
+                    // Bright and staying so: a bright shot, not a flash.
+                    self.pending = None;
+                } else if look.value > peak {
+                    self.pending = Some((frame, look.value));
+                }
+            }
+            None if look.value >= FLASH_VALUE && !self.values.is_empty() => {
+                let mut sorted: Vec<f32> = self.values.iter().copied().collect();
+                sorted.sort_by(f32::total_cmp);
+                if look.value - sorted[sorted.len() / 2] >= FLASH_JUMP {
+                    self.pending = Some((index, look.value));
+                }
+            }
+            None => {}
+        }
+        self.values.push_back(look.value);
+        if self.values.len() > 8 {
+            self.values.pop_front();
+        }
+        if !cut && look.zoom >= PUNCH_SCALE && look.gain >= PUNCH_GAIN {
+            if self.zooming_until.is_none_or(|until| index > until) {
+                self.punches.push(index);
+            }
+            self.zooming_until = Some(index + 2);
+        }
+    }
+}
+
+/// Fork: the scale `last` is best grown by about its centre to match `now`,
+/// both brightness planes `columns` by `rows`, and how much better that
+/// matches than `last` as it is, 0 to 1. Only the middle of the frame is
+/// compared, so a scale below one samples nothing outside it.
+fn zoom_between(now: &[u8], last: &[u8], columns: usize, rows: usize) -> (f32, f32) {
+    if columns < 12 || rows < 12 || now.len() < columns * rows || last.len() < columns * rows {
+        return (1.0, 0.0);
+    }
+    let (cx, cy) = ((columns as f32 - 1.0) / 2.0, (rows as f32 - 1.0) / 2.0);
+    let (x0, x1) = (columns / 6, columns - columns / 6);
+    let (y0, y1) = (rows / 6, rows - rows / 6);
+    let error = |scale: f32| -> f32 {
+        let mut sum = 0.0f32;
+        let mut count = 0u32;
+        for y in (y0..y1).step_by(2) {
+            let sy = cy + (y as f32 - cy) / scale;
+            let iy = sy.floor();
+            if iy < 0.0 || iy as usize + 1 >= rows {
+                continue;
+            }
+            let ty = sy - iy;
+            let iy = iy as usize;
+            for x in (x0..x1).step_by(2) {
+                let sx = cx + (x as f32 - cx) / scale;
+                let ix = sx.floor();
+                if ix < 0.0 || ix as usize + 1 >= columns {
+                    continue;
+                }
+                let tx = sx - ix;
+                let ix = ix as usize;
+                let at = |xx: usize, yy: usize| f32::from(last[yy * columns + xx]);
+                let top = at(ix, iy) * (1.0 - tx) + at(ix + 1, iy) * tx;
+                let bottom = at(ix, iy + 1) * (1.0 - tx) + at(ix + 1, iy + 1) * tx;
+                let predicted = top * (1.0 - ty) + bottom * ty;
+                sum += (f32::from(now[y * columns + x]) - predicted).abs();
+                count += 1;
+            }
+        }
+        if count == 0 { f32::MAX } else { sum / count as f32 }
+    };
+    let still = error(1.0);
+    let Some((best, least)) = ZOOM_SCALES
+        .iter()
+        .map(|&scale| (scale, error(scale)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+    else {
+        return (1.0, 0.0);
+    };
+    if !(still > 1.0) || !least.is_finite() {
+        return (1.0, 0.0);
+    }
+    (best, (1.0 - least / still).max(0.0))
 }
 
 /// The pictures of scenes already known - from a list made elsewhere -
@@ -796,6 +942,17 @@ impl Analyzer {
         }
     }
 
+    /// Fork: the look of the frame just scored, against the one before:
+    /// call after [`Analyzer::score`] gave a score.
+    fn look(&self) -> Look {
+        let n = self.columns * self.rows;
+        let now = &self.planes[self.current ^ 1][2 * n..3 * n];
+        let last = &self.planes[self.current][2 * n..3 * n];
+        let value = now.iter().map(|&v| f32::from(v)).sum::<f32>() / n.max(1) as f32;
+        let (zoom, gain) = zoom_between(now, last, self.columns, self.rows);
+        Look { value, zoom, gain }
+    }
+
     /// The frame's score against the last frame, or `None` for the first.
     fn score(&mut self, frame: &Video) -> Option<f64> {
         self.read(frame);
@@ -1400,3 +1557,71 @@ impl Keeper {
 #[cfg(test)]
 #[path = "scenes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod marker_tests {
+    use super::*;
+
+    /// A textured brightness plane, grown by `scale` about its centre.
+    fn plane(columns: usize, rows: usize, scale: f32) -> Vec<u8> {
+        let (cx, cy) = ((columns as f32 - 1.0) / 2.0, (rows as f32 - 1.0) / 2.0);
+        let mut out = vec![0u8; columns * rows];
+        for y in 0..rows {
+            for x in 0..columns {
+                let sx = cx + (x as f32 - cx) / scale;
+                let sy = cy + (y as f32 - cy) / scale;
+                let value = 128.0 + 60.0 * (sx * 0.35).sin() * (sy * 0.27).cos() + 30.0 * (sx * 0.11 + sy * 0.07).sin();
+                out[y * columns + x] = value.clamp(0.0, 255.0) as u8;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_grown_frame_reads_as_a_zoom() {
+        let last = plane(96, 64, 1.0);
+        let grown = plane(96, 64, 1.08);
+        let (scale, gain) = zoom_between(&grown, &last, 96, 64);
+        assert!((scale - 1.08).abs() < 0.03, "scale {scale}");
+        assert!(gain > 0.5, "gain {gain}");
+        let (scale, gain) = zoom_between(&last, &last, 96, 64);
+        assert_eq!(scale, 1.0);
+        assert_eq!(gain, 0.0);
+    }
+
+    #[test]
+    fn a_short_bright_frame_is_a_flash_and_a_bright_shot_is_not() {
+        let mut marker = Marker::default();
+        let still = |value: f32| Look {
+            value,
+            zoom: 1.0,
+            gain: 0.0,
+        };
+        for (index, value) in [100.0, 104.0, 98.0, 250.0, 240.0, 110.0, 100.0].into_iter().enumerate() {
+            marker.frame(index as u64, still(value), false);
+        }
+        assert_eq!(marker.flashes, vec![3]);
+        let mut marker = Marker::default();
+        for (index, value) in [90.0, 95.0, 92.0, 230.0, 232.0, 231.0, 229.0, 230.0, 233.0, 231.0]
+            .into_iter()
+            .enumerate()
+        {
+            marker.frame(index as u64, still(value), false);
+        }
+        assert!(marker.flashes.is_empty());
+    }
+
+    #[test]
+    fn a_run_of_growing_frames_is_one_punch() {
+        let mut marker = Marker::default();
+        let look = |zoom: f32| Look {
+            value: 120.0,
+            zoom,
+            gain: 0.6,
+        };
+        for (index, zoom) in [1.0, 1.08, 1.05, 1.0, 1.0, 1.0, 1.0, 1.12, 1.0].into_iter().enumerate() {
+            marker.frame(index as u64, look(zoom), false);
+        }
+        assert_eq!(marker.punches, vec![1, 7]);
+    }
+}
