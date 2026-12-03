@@ -1190,6 +1190,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_cuts_template(on_window!(|state| {
         state.cuts_template();
     }));
+    editor.on_scenes_tag_set(on_window!(|state, text: SharedString| {
+        state.scenes_tag_set(&text);
+    }));
     editor.on_stacks_save(on_window!(|state, name: SharedString| {
         state.stacks_save(&name);
     }));

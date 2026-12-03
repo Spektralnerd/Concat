@@ -64,7 +64,7 @@ impl Studio {
     /// grid already counted keeps how it is counted. One run a file at a
     /// time.
     pub fn beats_detect(&mut self) {
-        self.find_beats(None);
+        self.find_beats(None, None);
     }
 
     /// Finds the beats of the selected clip's sound again as one steady
@@ -72,7 +72,7 @@ impl Studio {
     /// counts wrong, or whose beat it lets wander through an intro.
     pub fn beats_detect_at(&mut self, bpm: f32) {
         if bpm.is_finite() && bpm > 0.0 {
-            self.find_beats(Some(f64::from(bpm)));
+            self.find_beats(Some(f64::from(bpm)), None);
         }
     }
 
@@ -89,7 +89,7 @@ impl Studio {
             return;
         };
         if media.beats.as_ref().is_none_or(|grid| grid.beats.len() < 2) {
-            self.find_beats(Some(f64::from(bpm)));
+            self.find_beats(Some(f64::from(bpm)), None);
             return;
         }
         let playhead = f64::from(self.playhead);
@@ -99,11 +99,7 @@ impl Studio {
         }
         let source = clip.source_start
             + concat_project::speed::source_consumed(&clip, playhead - clip.start);
-        if self.beat_jobs.contains_key(&media.id) {
-            return;
-        }
-        self.beat_merges.insert(media.id.clone(), source);
-        self.find_beats(Some(f64::from(bpm)));
+        self.find_beats(Some(f64::from(bpm)), Some(source));
     }
 
     /// Fork: the beat nearest the playhead made the first of a bar and a
@@ -168,8 +164,9 @@ impl Studio {
         self.beat_tapped = 60.0 / middle;
     }
 
-    /// See [`Studio::beats_detect`]: at `tempo` when it is given.
-    fn find_beats(&mut self, tempo: Option<f64>) {
+    /// See [`Studio::beats_detect`]: at `tempo` when it is given; the new
+    /// beats from `merge_from` seconds into the file on only, when that is.
+    fn find_beats(&mut self, tempo: Option<f64>, merge_from: Option<f64>) {
         let Some(id) = self.sole_selection() else {
             return;
         };
@@ -182,6 +179,10 @@ impl Studio {
         if self.beat_jobs.contains_key(&media.id) {
             return;
         }
+        match merge_from {
+            Some(from) => self.beat_merges.insert(media.id.clone(), from),
+            None => self.beat_merges.remove(&media.id),
+        };
         let cancel = Arc::new(AtomicBool::new(false));
         self.beat_jobs.insert(media.id.clone(), 0.0);
         self.beat_cancels
@@ -233,6 +234,8 @@ impl Studio {
     ) {
         self.beat_jobs.remove(&media_id);
         self.beat_cancels.remove(&media_id);
+        // Fork: a merge waits for this run alone.
+        let merge = self.beat_merges.remove(&media_id);
         let found = match result {
             Ok(Some(found)) => found,
             Ok(None) => {
@@ -263,7 +266,10 @@ impl Studio {
         );
         // Fork: a tempo change from a moment on keeps the beats before it
         // and how they are counted.
-        if let Some(from) = self.beat_merges.remove(&media_id)
+        // The taps were for this tempo; the field shows what was found.
+        self.beat_taps.clear();
+        self.beat_tapped = 0.0;
+        if let Some(from) = merge
             && before.beats.len() > 1
         {
             let gap = 60.0 / found.tempo.max(1.0);

@@ -57,10 +57,53 @@ pub(crate) struct ScenesView {
 }
 
 /// Fork: the scenes starred for each film, by the frame each starts at,
-/// keyed by the film's file name - one film serves many edits, so the
-/// stars are the app's, not a project's. Read once, written on each
-/// change.
-static STARS: Mutex<Option<HashMap<String, std::collections::BTreeSet<i64>>>> = Mutex::new(None);
+/// with the tag each was starred under ("" for none), keyed by the film's
+/// file name - one film serves many edits, so the stars are the app's,
+/// not a project's. Read once, written on each change.
+type Stars = HashMap<String, std::collections::BTreeMap<i64, String>>;
+static STARS: Mutex<Option<Stars>> = Mutex::new(None);
+
+/// Fork: the tag a star is given, and the one the starred scenes are
+/// shown by - one field for both - while the app runs.
+static TAG: Mutex<String> = Mutex::new(String::new());
+
+fn tag() -> String {
+    TAG.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+}
+
+/// Fork: the stars as the file has them: by film, the frames and their
+/// tags - or, as the first stars were kept, the frames alone.
+fn read_stars(bytes: &[u8]) -> Stars {
+    let Ok(raw) = serde_json::from_slice::<HashMap<String, serde_json::Value>>(bytes) else {
+        return Stars::new();
+    };
+    raw.into_iter()
+        .map(|(film, value)| {
+            let frames = match value {
+                serde_json::Value::Array(frames) => frames
+                    .iter()
+                    .filter_map(serde_json::Value::as_i64)
+                    .map(|frame| (frame, String::new()))
+                    .collect(),
+                serde_json::Value::Object(tagged) => tagged
+                    .iter()
+                    .filter_map(|(frame, tag)| {
+                        Some((frame.parse::<i64>().ok()?, tag.as_str().unwrap_or_default().to_owned()))
+                    })
+                    .collect(),
+                _ => Default::default(),
+            };
+            (film, frames)
+        })
+        .collect()
+}
+
+/// Fork: whether a star's tag answers `wanted`: any for none, else one
+/// holding it, big or small letters alike.
+fn tag_matches(tag: &str, wanted: &str) -> bool {
+    let wanted = wanted.trim();
+    wanted.is_empty() || tag.to_lowercase().contains(&wanted.to_lowercase())
+}
 
 fn stars_file(dirs: &concat_host::dirs::AppDirs) -> PathBuf {
     dirs.data.join("scene-stars.json")
@@ -72,15 +115,12 @@ fn film_key(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn with_stars<T>(
-    dirs: &concat_host::dirs::AppDirs,
-    work: impl FnOnce(&mut HashMap<String, std::collections::BTreeSet<i64>>) -> T,
-) -> T {
+fn with_stars<T>(dirs: &concat_host::dirs::AppDirs, work: impl FnOnce(&mut Stars) -> T) -> T {
     let mut slot = STARS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let stars = slot.get_or_insert_with(|| {
         std::fs::read(stars_file(dirs))
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(|bytes| read_stars(&bytes))
             .unwrap_or_default()
     });
     work(stars)
@@ -93,20 +133,28 @@ fn shown_scenes(view: &ScenesView, list: &SceneList, dirs: &concat_host::dirs::A
         return (0..list.len()).collect();
     }
     let key = film_key(&view.path);
+    let wanted = tag();
     with_stars(dirs, |stars| {
         let starred = stars.get(&key);
         (0..list.len())
-            .filter(|&scene| starred.is_some_and(|set| set.contains(&(list.scene(scene).0 as i64))))
+            .filter(|&scene| {
+                starred
+                    .and_then(|set| set.get(&(list.scene(scene).0 as i64)))
+                    .is_some_and(|tag| tag_matches(tag, &wanted))
+            })
             .collect()
     })
 }
 
-fn is_starred(view: &ScenesView, list: &SceneList, scene: usize, dirs: &concat_host::dirs::AppDirs) -> bool {
+/// Fork: the tag scene `scene` is starred under, "" for none; `None` for a
+/// scene without a star.
+fn star_of(view: &ScenesView, list: &SceneList, scene: usize, dirs: &concat_host::dirs::AppDirs) -> Option<String> {
     let key = film_key(&view.path);
     with_stars(dirs, |stars| {
         stars
             .get(&key)
-            .is_some_and(|set| set.contains(&(list.scene(scene).0 as i64)))
+            .and_then(|set| set.get(&(list.scene(scene).0 as i64)))
+            .cloned()
     })
 }
 
@@ -196,6 +244,8 @@ pub(super) struct ScenesReadout {
     pub sound: bool,
     /// Fork: only the starred scenes are shown.
     pub only_stars: bool,
+    /// Fork: the tag stars are given and shown by.
+    pub tag: String,
 }
 
 /// A length in seconds with one decimal, the decimal mark the
@@ -502,10 +552,11 @@ impl Studio {
         let key = film_key(&view.path);
         let start = list.scene(scene).0 as i64;
         let dirs = &self.host.dirs;
+        let given = tag().trim().to_owned();
         let written = with_stars(dirs, |stars| {
             let set = stars.entry(key).or_default();
-            if !set.remove(&start) {
-                set.insert(start);
+            if set.remove(&start).is_none() {
+                set.insert(start, given);
             }
             serde_json::to_vec(&*stars)
         });
@@ -522,6 +573,19 @@ impl Studio {
         if let Some(view) = self.scenes.as_mut()
             && view.only_stars
         {
+            view.images_page = None;
+            self.scenes_fetch();
+        }
+    }
+
+    /// Fork: the tag the next stars are given, and - with only the stars
+    /// shown - the one they are shown by.
+    pub fn scenes_tag_set(&mut self, text: &str) {
+        *TAG.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = text.to_owned();
+        if let Some(view) = self.scenes.as_mut()
+            && view.only_stars
+        {
+            view.page = 0;
             view.images_page = None;
             self.scenes_fetch();
         }
@@ -902,6 +966,7 @@ impl Studio {
             fill_slow: fill_knobs().1,
             sound: !self.prefs.scenes_muted,
             only_stars: false,
+            tag: tag(),
         };
         let Some(view) = self.scenes.as_ref() else {
             return readout;
@@ -996,6 +1061,7 @@ impl Studio {
         };
         let shown = shown_scenes(view, list, &self.host.dirs);
         readout.only_stars = view.only_stars;
+        readout.tag = tag();
         readout.pages = shown.len().div_ceil(PAGE).max(1) as i32;
         if let Some(scene) = view.playing
             && self.source.as_ref().is_some_and(|source| {
@@ -1025,7 +1091,8 @@ impl Studio {
                         .iter()
                         .position(|&held| held == scene)
                         .map_or(0, |at| at as i32 + 1),
-                    star: is_starred(view, list, scene, &self.host.dirs),
+                    star: star_of(view, list, scene, &self.host.dirs).is_some(),
+                    tag: star_of(view, list, scene, &self.host.dirs).unwrap_or_default().into(),
                 }
             })
             .collect();

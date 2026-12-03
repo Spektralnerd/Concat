@@ -252,6 +252,24 @@ component PhoneSceneGrid inherits Rectangle {
                 clicked => { root.starred(card.index); }
             }
         }
+        // Fork: the tag the star was given, beside it.
+        if card.tag != "": Rectangle {
+            x: 40px;
+            y: root.picture-h - self.height - 8px;
+            width: Math.min(tag-text.preferred-width + 12px, parent.width - 84px);
+            height: 24px;
+            border-radius: 12px;
+            background: #0000008c;
+            tag-text := Text {
+                x: 6px;
+                width: parent.width - 12px;
+                text: card.tag;
+                color: #ffd54a;
+                font-size: Theme.fs-sm;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
 
         // Play on the monitor, start to end: over the picture's foot, and
         // over the card's own tap, which picks.
@@ -1792,6 +1810,23 @@ export component PhoneEditor inherits Rectangle {
                 label: I18n.t("scenes.onlyStars");
                 checked: Editor.scenes-only-stars;
                 toggled(on) => { Editor.scenes-only-stars-set(on); }
+            }
+            // Fork: the tag a star gets, and - with only the stars shown -
+            // the one they are shown by.
+            if Editor.scenes-listed: HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: I18n.t("scenes.tag");
+                    color: Theme.fg;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
+                Field {
+                    horizontal-stretch: 1;
+                    value: Editor.scenes-tag;
+                    placeholder: I18n.t("scenes.tagPlaceholder");
+                    edited(text) => { Editor.scenes-tag-set(text); }
+                }
             }
             if Editor.scenes-listed && Editor.scenes-pages > 1: ScenePages { }
             if Editor.scenes-listed: PhoneSceneGrid {

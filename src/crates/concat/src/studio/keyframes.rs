@@ -2009,6 +2009,7 @@ impl Studio {
         editor.set_scenes_fill_slow(scenes.fill_slow);
         editor.set_scenes_sound(scenes.sound);
         editor.set_scenes_only_stars(scenes.only_stars);
+        editor.set_scenes_tag(scenes.tag.into());
         // Fork: the effect packages, the list kept as it is unless they
         // changed, so a tap on it is not lost to a new list.
         let names = self.stack_names();

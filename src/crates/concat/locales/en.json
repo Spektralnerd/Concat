@@ -1391,5 +1391,7 @@
   "select.lane": "Whole lane",
   "select.similar": "All alike",
   "select.pickOne": "Select a clip first.",
-  "select.selected": "{0} clips selected - effects, packages and settings now go on all of them."
+  "select.selected": "{0} clips selected - effects, packages and settings now go on all of them.",
+  "scenes.tag": "Tag",
+  "scenes.tagPlaceholder": "e.g. Explosion - a star gets this tag"
 }

@@ -37,6 +37,8 @@ export struct SceneCardData {
     pick: int,
     /// Fork: starred for this film.
     star: bool,
+    /// Fork: the tag it was starred under, "" for none.
+    tag: string,
 }
 
 // Everything the four editor views read and everything they report, in one
@@ -204,6 +206,9 @@ export global Editor {
     callback scenes-star(index: int);
     in-out property <bool> scenes-only-stars;
     callback scenes-only-stars-set(on: bool);
+    /// Fork: the tag stars are given, and the starred scenes shown by.
+    in-out property <string> scenes-tag;
+    callback scenes-tag-set(text: string);
     /// Fork: the Ausschnitt sheet - another stretch of the selected clip's
     /// footage in the same place. Opened; a finger down on the strip,
     /// moved `moved` points along a strip `width` points wide, and up; a

@@ -1372,5 +1372,7 @@
   "select.lane": "Ganze Spur",
   "select.similar": "Alle gleichen",
   "select.pickOne": "Wähle zuerst einen Clip.",
-  "select.selected": "{0} Clips ausgewählt – Effekte, Pakete und Einstellungen gelten jetzt für alle."
+  "select.selected": "{0} Clips ausgewählt – Effekte, Pakete und Einstellungen gelten jetzt für alle.",
+  "scenes.tag": "Tag",
+  "scenes.tagPlaceholder": "z. B. Explosion – Stern bekommt diesen Tag"
 }
