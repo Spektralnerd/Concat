@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use concat_project::beats::{CutMarks, beat_cuts, timeline_of};
+use concat_project::beats::{CutMarks, beat_cuts, beat_cuts_by_level, timeline_of};
 use concat_project::model::{
     Cutout, CutoutMode, KeyEase, KeyProperty, ParamKey, ShapeKind, ShapeStyle, Subject,
 };
@@ -44,6 +44,38 @@ pub(super) struct SongBeat {
     pub bar: bool,
     /// Its place in the song's count, for every other beat.
     pub index: i64,
+    /// Fork: how loud the song's part around it is: 0 quiet, 1 in between,
+    /// 2 loud; 1 where the grid knows no loudness.
+    pub level: u8,
+}
+
+/// Fork: which of the song's parts an effect lands in.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Part {
+    All,
+    Quiet,
+    Mid,
+    Loud,
+}
+
+impl Part {
+    pub fn parse(name: &str) -> Part {
+        match name {
+            "quiet" => Part::Quiet,
+            "mid" => Part::Mid,
+            "loud" => Part::Loud,
+            _ => Part::All,
+        }
+    }
+
+    fn takes(self, level: u8) -> bool {
+        match self {
+            Part::All => true,
+            Part::Quiet => level == 0,
+            Part::Mid => level == 1,
+            Part::Loud => level >= 2,
+        }
+    }
 }
 
 /// Which beats an effect lands on.
@@ -158,16 +190,10 @@ impl Studio {
     /// scenes between: the beat edit, and one gap filled at a time from
     /// the playhead.
     pub fn beats_to_cuts(&mut self, pattern: &str) {
-        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
-            self.notify(&t("beatcut.pickSong"), true);
+        let Some((media, from, to)) = self.song_span() else {
             return;
         };
-        let Some(media) = self.sounding_media(&clip).cloned() else {
-            self.notify(&t("beatcut.pickSong"), true);
-            return;
-        };
-        let Some(grid) = media.beats.as_ref().filter(|grid| grid.beats.len() > 1) else {
-            self.notify(&t("beatfx.noBeats"), true);
+        let Some(grid) = media.beats.as_ref() else {
             return;
         };
         let steps = parse_pattern(pattern);
@@ -175,14 +201,57 @@ impl Studio {
             self.notify(&t("beatcut.badPattern"), true);
             return;
         }
-        let rate = clip
-            .speed_curve
-            .as_deref()
-            .map_or(clip.speed, concat_project::speed::average_speed)
-            .max(1e-3);
-        let from = clip.source_start;
-        let to = clip.source_start + clip.duration * rate;
         let times = beat_cuts(grid, &steps, from, to);
+        self.lay_song_cuts(&media, times, &format!("{steps:?}"));
+    }
+
+    /// Fork: the grid as cuts by the song's own build: so many beats a cut
+    /// in its quiet parts, so many in between, so many in its loud ones -
+    /// `steps` as typed, "4 2 1", a missing one taking the last before it.
+    pub fn beats_to_cuts_by_parts(&mut self, steps: &str) {
+        let Some((media, from, to)) = self.song_span() else {
+            return;
+        };
+        let Some(grid) = media.beats.as_ref() else {
+            return;
+        };
+        if grid.loudness.is_empty() {
+            self.notify(&t("beatcut.detectAgain"), true);
+            return;
+        }
+        let typed = parse_pattern(steps);
+        let Some(&last) = typed.last() else {
+            self.notify(&t("beatcut.badPattern"), true);
+            return;
+        };
+        let pick = |index: usize| typed.get(index).copied().unwrap_or(last);
+        let levels = [pick(0), pick(1), pick(2)];
+        let times = beat_cuts_by_level(grid, levels, from, to);
+        self.lay_song_cuts(&media, times, &format!("parts {levels:?}"));
+    }
+
+    /// Fork: the selected song, with a grid, and the stretch of its file
+    /// its clip plays; a word on screen when there is none.
+    fn song_span(&mut self) -> Option<(model::MediaItem, f64, f64)> {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
+            self.notify(&t("beatcut.pickSong"), true);
+            return None;
+        };
+        let Some(media) = self.sounding_media(&clip).cloned() else {
+            self.notify(&t("beatcut.pickSong"), true);
+            return None;
+        };
+        if media.beats.as_ref().is_none_or(|grid| grid.beats.len() < 2) {
+            self.notify(&t("beatfx.noBeats"), true);
+            return None;
+        }
+        let from = clip.source_start;
+        let to = clip.source_start + concat_project::speed::source_consumed(&clip, clip.duration);
+        Some((media, from, to))
+    }
+
+    /// Fork: `times` kept as the song's cuts, one undo step.
+    fn lay_song_cuts(&mut self, media: &model::MediaItem, times: Vec<f64>, how: &str) {
         if times.len() < 2 {
             self.notify(&t("beatcut.tooFew"), true);
             return;
@@ -196,7 +265,7 @@ impl Studio {
                 hidden: false,
             }),
         });
-        log::info!("beat cut: {count} cuts on {} by {steps:?}", media.name);
+        log::info!("beat cut: {count} cuts on {} by {how}", media.name);
         self.notify(&tf("beatcut.done", &[&count]), false);
     }
 
@@ -217,13 +286,16 @@ impl Studio {
                 continue;
             };
             let per_bar = i64::from(grid.per_bar.max(1));
+            let sections = grid.sections();
             for (index, beat) in grid.beats.iter().enumerate() {
                 let from = index as i64 - grid.first;
-                if let Some(at) = timeline_of(clip, beat + grid.offset) {
+                let time = beat + grid.offset;
+                if let Some(at) = timeline_of(clip, time) {
                     out.push(SongBeat {
                         at,
                         bar: from.rem_euclid(per_bar) == 0,
                         index: from,
+                        level: grid.level_at(&sections, time),
                     });
                 }
             }
@@ -243,14 +315,15 @@ impl Studio {
         Some(gaps[gaps.len() / 2]).filter(|gap| *gap > 0.05)
     }
 
-    /// The moments of `every` within `from..to`.
-    fn beats_within(beats: &[SongBeat], every: Every, from: f64, to: f64) -> Vec<f64> {
+    /// The moments of `every` within `from..to`, in the song's `part`.
+    fn beats_within(beats: &[SongBeat], every: Every, part: Part, from: f64, to: f64) -> Vec<f64> {
         let Some(beat) = Self::song_beat_seconds(beats) else {
             return Vec::new();
         };
         let inside = |at: f64| at >= from - 1e-6 && at < to - 1e-6;
         let mut out: Vec<f64> = beats
             .iter()
+            .filter(|b| part.takes(b.level))
             .filter(|b| match every {
                 Every::Bar => b.bar,
                 Every::Other => b.index.rem_euclid(2) == 0,
@@ -543,7 +616,7 @@ impl Studio {
     /// Puts `kind` - "flash", "exposure", "strobe", "zoom" or "shake" - on
     /// the beats `every` names within the selected clips, as one undo step.
     /// `strength` is 0 to 100; `decay` how many frames a hit takes to fade.
-    pub fn beatfx_add(&mut self, kind: &str, every: &str, strength: f32, decay: i32) {
+    pub fn beatfx_add(&mut self, kind: &str, every: &str, part: &str, strength: f32, decay: i32) {
         let targets = self.beat_targets_selected();
         if targets.is_empty() {
             self.notify(&t("beatfx.pickClips"), true);
@@ -555,6 +628,7 @@ impl Studio {
             return;
         };
         let every = Every::parse(every);
+        let part = Part::parse(part);
         let frame = self.frame_seconds();
         let strength = f64::from(strength.clamp(0.0, 100.0)) / 100.0;
         let decay = f64::from(decay.clamp(1, 48)) * frame;
@@ -565,7 +639,7 @@ impl Studio {
             "flash" => {
                 let mut spans = Vec::new();
                 for clip in &targets {
-                    for at in Self::beats_within(&beats, every, clip.start, clip.start + clip.duration) {
+                    for at in Self::beats_within(&beats, every, part, clip.start, clip.start + clip.duration) {
                         spans.push((at, at + decay));
                     }
                 }
@@ -619,7 +693,8 @@ impl Studio {
                 for clip in &targets {
                     let length = clip.duration.max(frame);
                     let at_of = |time: f64| ((time - clip.start) / length).clamp(0.0, 1.0);
-                    let moments = Self::beats_within(&beats, every, clip.start, clip.start + clip.duration);
+                    let moments =
+                        Self::beats_within(&beats, every, part, clip.start, clip.start + clip.duration);
                     if moments.is_empty() && kind != "shake" {
                         continue;
                     }
@@ -798,6 +873,7 @@ mod tests {
                 at: i as f64 * gap,
                 bar: i % 4 == 0,
                 index: i as i64,
+                level: if i < 8 { 0 } else { 2 },
             })
             .collect()
     }
@@ -805,10 +881,19 @@ mod tests {
     #[test]
     fn beats_within_picks_by_every() {
         let b = beats(17, 0.5);
-        assert_eq!(Studio::beats_within(&b, Every::Beat, 1.0, 3.0), vec![1.0, 1.5, 2.0, 2.5]);
-        assert_eq!(Studio::beats_within(&b, Every::Bar, 0.0, 8.0), vec![0.0, 2.0, 4.0, 6.0]);
-        assert_eq!(Studio::beats_within(&b, Every::Other, 0.9, 3.0), vec![1.0, 2.0]);
-        assert_eq!(Studio::beats_within(&b, Every::Half, 1.0, 2.0), vec![1.0, 1.25, 1.5, 1.75]);
+        let all = Part::All;
+        assert_eq!(Studio::beats_within(&b, Every::Beat, all, 1.0, 3.0), vec![1.0, 1.5, 2.0, 2.5]);
+        assert_eq!(Studio::beats_within(&b, Every::Bar, all, 0.0, 8.0), vec![0.0, 2.0, 4.0, 6.0]);
+        assert_eq!(Studio::beats_within(&b, Every::Other, all, 0.9, 3.0), vec![1.0, 2.0]);
+        assert_eq!(Studio::beats_within(&b, Every::Half, all, 1.0, 2.0), vec![1.0, 1.25, 1.5, 1.75]);
+    }
+
+    #[test]
+    fn beats_within_keeps_to_the_part() {
+        let b = beats(17, 0.5);
+        assert_eq!(Studio::beats_within(&b, Every::Bar, Part::Quiet, 0.0, 8.0), vec![0.0, 2.0]);
+        assert_eq!(Studio::beats_within(&b, Every::Bar, Part::Loud, 0.0, 8.0), vec![4.0, 6.0]);
+        assert!(Studio::beats_within(&b, Every::Bar, Part::Mid, 0.0, 8.0).is_empty());
     }
 
     #[test]

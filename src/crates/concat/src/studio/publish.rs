@@ -267,6 +267,7 @@ impl Studio {
                         };
                     let beats = self.beat_paths(clip);
                     let cuts = self.cut_paths(clip);
+                    let sections = self.section_paths(clip);
                     ClipData {
                         id: clip.id.as_str().into(),
                         name: clip.name.as_str().into(),
@@ -301,6 +302,9 @@ impl Studio {
                         beat_lines: beats.0,
                         beat_ticks: beats.1,
                         cut_lines: cuts,
+                        section_quiet: sections[0].clone(),
+                        section_mid: sections[1].clone(),
+                        section_loud: sections[2].clone(),
                     }
                 })
                 .collect(),

@@ -115,7 +115,28 @@ pub struct BeatGrid {
     /// The lines kept off the lanes and out of snapping; the beats are kept.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// Fork: how loud the sound is every half second, 0 to 1, as found
+    /// with the beats: what its quiet and loud parts are told by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(deserialize_with = "crate::model::wire::list")]
+    pub loudness: Vec<f32>,
 }
+
+/// Fork: a stretch of a song as loud as its bars around it - quiet (an
+/// intro, a break), in between (a verse, a build) or loud (a drop, a
+/// chorus) - in seconds into the file.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Section {
+    /// Where it starts, in seconds into the file.
+    pub start: f64,
+    /// Where it ends.
+    pub end: f64,
+    /// 0 quiet, 1 in between, 2 loud.
+    pub level: u8,
+}
+
+/// Fork: the loudness curve's samples a second.
+pub const LOUDNESS_RATE: f64 = 2.0;
 
 fn is_false(value: &bool) -> bool {
     !value
@@ -135,6 +156,7 @@ impl Default for BeatGrid {
             bars: true,
             offset: 0.0,
             hidden: false,
+            loudness: Vec::new(),
         }
     }
 }
@@ -283,6 +305,9 @@ impl BeatGrid {
             .iter_mut()
             .filter(|accent| !accent.is_finite())
             .for_each(|accent| *accent = 0.0);
+        self.loudness
+            .iter_mut()
+            .for_each(|level| *level = if level.is_finite() { level.clamp(0.0, 1.0) } else { 0.0 });
     }
 
     /// Every number in the grid, for a command's check for NaN.
@@ -331,10 +356,127 @@ pub fn timeline_of(clip: &Clip, source: f64) -> Option<f64> {
     Some(clip.start + offset.clamp(0.0, length))
 }
 
-/// The beats a clip plays, on the timeline, in order: the grid of its
-/// media's sound, when the media has one and the clip plays its sound. A
-/// picture clip whose sound was taken off to a sound clip has none; the
-/// sound clip has them.
+impl BeatGrid {
+    /// Fork: the song in stretches by how loud its bars are against each
+    /// other - the quietest third quiet, the loudest third loud - a lone
+    /// bar taking its neighbours' level, in seconds into the file. Empty
+    /// without a loudness curve.
+    pub fn sections(&self) -> Vec<Section> {
+        let per_bar = self.per_bar.max(1) as usize;
+        if self.loudness.is_empty() || self.beats.len() < per_bar + 1 {
+            return Vec::new();
+        }
+        let starts: Vec<usize> = (0..self.beats.len())
+            .filter(|&index| (index as i64 - self.first).rem_euclid(per_bar as i64) == 0)
+            .collect();
+        let level_at = |from: f64, to: f64| -> f32 {
+            let first = ((from * LOUDNESS_RATE).floor().max(0.0) as usize).min(self.loudness.len() - 1);
+            let last = ((to * LOUDNESS_RATE).ceil() as usize).clamp(first + 1, self.loudness.len());
+            let part = &self.loudness[first..last];
+            part.iter().sum::<f32>() / part.len().max(1) as f32
+        };
+        let mut bars: Vec<(f64, f64, f32)> = Vec::new();
+        for (turn, &index) in starts.iter().enumerate() {
+            let end_index = starts.get(turn + 1).copied().unwrap_or(self.beats.len() - 1);
+            if end_index <= index {
+                continue;
+            }
+            let (from, to) = (self.beats[index] + self.offset, self.beats[end_index] + self.offset);
+            bars.push((from, to, level_at(from.max(0.0), to.max(0.0))));
+        }
+        if bars.len() < 2 {
+            return Vec::new();
+        }
+        // Told apart within the song's own range - its quietest and
+        // loudest tenth set aside, so a fade at the end or one blast does
+        // not make every other bar alike.
+        let mut sorted: Vec<f32> = bars.iter().map(|bar| bar.2).collect();
+        sorted.sort_by(f32::total_cmp);
+        let last = sorted.len() - 1;
+        let floor = sorted[(last as f32 * 0.1).round() as usize];
+        let ceiling = sorted[(last as f32 * 0.9).round() as usize];
+        let range = ceiling - floor;
+        let mut levels: Vec<u8> = bars
+            .iter()
+            .map(|bar| {
+                if range < 0.01 {
+                    1
+                } else if bar.2 <= floor + range * 0.35 {
+                    0
+                } else if bar.2 >= floor + range * 0.7 {
+                    2
+                } else {
+                    1
+                }
+            })
+            .collect();
+        // A lone bar takes the level around it.
+        for index in 1..levels.len().saturating_sub(1) {
+            if levels[index] != levels[index - 1] && levels[index - 1] == levels[index + 1] {
+                levels[index] = levels[index - 1];
+            }
+        }
+        let mut sections: Vec<Section> = Vec::new();
+        for (bar, level) in bars.iter().zip(levels) {
+            match sections.last_mut() {
+                Some(last) if last.level == level => last.end = bar.1,
+                _ => sections.push(Section {
+                    start: bar.0,
+                    end: bar.1,
+                    level,
+                }),
+            }
+        }
+        sections
+    }
+
+    /// Fork: the section level at `time` seconds into the file, or 1.
+    pub fn level_at(&self, sections: &[Section], time: f64) -> u8 {
+        sections
+            .iter()
+            .find(|section| time >= section.start - 1e-6 && time < section.end - 1e-6)
+            .map_or(1, |section| section.level)
+    }
+}
+
+/// Fork: [`beat_cuts`] by the song's own build: `steps[level]` beats a cut
+/// in each section of that level - fewer cuts where it is quiet, more where
+/// it is loud.
+pub fn beat_cuts_by_level(grid: &BeatGrid, steps: [f64; 3], from: f64, to: f64) -> Vec<f64> {
+    let sections = grid.sections();
+    let beats = &grid.beats;
+    if beats.len() < 2 || steps.iter().any(|step| !step.is_finite() || *step < 0.125) {
+        return Vec::new();
+    }
+    let per_bar = i64::from(grid.per_bar.max(1));
+    let Some(start) = (0..beats.len()).find(|&index| {
+        (index as i64 - grid.first).rem_euclid(per_bar) == 0 && beats[index] + grid.offset >= from - 1e-6
+    }) else {
+        return Vec::new();
+    };
+    let last = beats.len() - 1;
+    let mut cuts = Vec::new();
+    let mut position = start as f64;
+    loop {
+        let index = position.floor() as usize;
+        let within = position - index as f64;
+        if index > last || (index == last && within > 1e-9) {
+            break;
+        }
+        let time = if index == last {
+            beats[last]
+        } else {
+            beats[index] + within * (beats[index + 1] - beats[index])
+        } + grid.offset;
+        if time > to + 1e-6 || cuts.len() > 100_000 {
+            break;
+        }
+        cuts.push(time);
+        position += steps[usize::from(grid.level_at(&sections, time).min(2))];
+    }
+    cuts
+}
+
 /// Fork: cuts on a song's grid for scenes to be laid between - the
 /// pattern's steps, in beats, taken in turn (`[2.0]` a cut every two beats,
 /// `[2.0, 2.0, 1.0, 1.0]` two long and two short, `[1.0, 0.5, 0.5]` with
@@ -385,6 +527,10 @@ pub fn beat_cuts(grid: &BeatGrid, pattern: &[f64], from: f64, to: f64) -> Vec<f6
     cuts
 }
 
+/// The beats a clip plays, on the timeline, in order: the grid of its
+/// media's sound, when the media has one and the clip plays its sound. A
+/// picture clip whose sound was taken off to a sound clip has none; the
+/// sound clip has them.
 pub fn clip_beats(clip: &Clip, media: &MediaItem) -> Vec<(f64, BeatMark)> {
     let Some(grid) = media.beats.as_ref() else {
         return Vec::new();
@@ -501,6 +647,67 @@ mod tests {
         let halved = grid.halved();
         assert_eq!(halved.beats, vec![1.5, 2.5, 3.5, 4.5]);
         assert_eq!(halved.beats[halved.first as usize], 1.5);
+    }
+
+    /// Eight bars of two seconds: two quiet, two in between, two loud,
+    /// two in between, as a loudness every half second.
+    fn built_song() -> BeatGrid {
+        let beats: Vec<f64> = (0..33).map(|i| f64::from(i) * 0.5).collect();
+        let loudness: Vec<f32> = (0..34)
+            .map(|i| {
+                let at = f64::from(i) / 2.0;
+                if at < 4.0 {
+                    0.1
+                } else if (8.0..12.0).contains(&at) {
+                    0.9
+                } else {
+                    0.5
+                }
+            })
+            .collect();
+        BeatGrid {
+            beats,
+            loudness,
+            per_bar: 4,
+            ..BeatGrid::default()
+        }
+    }
+
+    #[test]
+    fn a_song_is_told_into_quiet_and_loud_parts() {
+        let grid = built_song();
+        let sections = grid.sections();
+        let read: Vec<(f64, f64, u8)> = sections
+            .iter()
+            .map(|section| (section.start, section.end, section.level))
+            .collect();
+        assert_eq!(
+            read,
+            vec![(0.0, 4.0, 0), (4.0, 8.0, 1), (8.0, 12.0, 2), (12.0, 16.0, 1)]
+        );
+        assert_eq!(grid.level_at(&sections, 9.0), 2);
+        assert_eq!(grid.level_at(&sections, 100.0), 1);
+        // No loudness, no parts.
+        let flat = BeatGrid {
+            loudness: Vec::new(),
+            ..grid
+        };
+        assert!(flat.sections().is_empty());
+    }
+
+    #[test]
+    fn cuts_by_parts_thin_out_where_it_is_quiet() {
+        let grid = built_song();
+        let cuts = beat_cuts_by_level(&grid, [4.0, 2.0, 1.0], 0.0, 16.0);
+        assert_eq!(
+            cuts,
+            vec![
+                0.0, 2.0, // quiet: every four beats
+                4.0, 5.0, 6.0, 7.0, // in between: every two
+                8.0, 8.5, 9.0, 9.5, 10.0, 10.5, 11.0, 11.5, // loud: every beat
+                12.0, 13.0, 14.0, 15.0, 16.0,
+            ]
+        );
     }
 
     #[test]

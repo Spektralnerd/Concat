@@ -1568,6 +1568,7 @@ impl Studio {
             beats_bars: beats.bars,
             beats_offset: beats.offset,
             beats_hidden: beats.hidden,
+            beats_tapped: beats.tapped,
             cuts_footage: cuts.footage,
             cuts_progress: cuts.progress,
             cuts_found: cuts.found,

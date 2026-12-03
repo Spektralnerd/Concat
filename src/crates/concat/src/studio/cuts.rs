@@ -39,6 +39,17 @@ impl Studio {
             .filter(|media| media.kind == model::MediaKind::Video)
     }
 
+    /// Fork: the bin entry whose cuts a clip shows and is cut by: a
+    /// film's for a picture; a song's for a sound - the marks tapped along
+    /// to it, or the beat grid's cuts.
+    fn marked_of(&self, clip: &Clip) -> Option<&model::MediaItem> {
+        match clip.kind {
+            model::ClipKind::Video => self.footage_of(clip),
+            model::ClipKind::Audio => self.project().media_by_id(&clip.media_id),
+            _ => None,
+        }
+    }
+
     /// The bin entry behind the one clip selected, when it has cuts to find.
     fn selected_footage(&self) -> Option<model::MediaItem> {
         let id = self.sole_selection()?;
@@ -192,7 +203,7 @@ impl Studio {
     fn cut_here(&mut self) -> Option<(Clip, model::MediaItem, f64)> {
         let id = self.sole_selection()?;
         let clip = self.clip(&id)?.clone();
-        let media = self.footage_of(&clip)?.clone();
+        let media = self.marked_of(&clip)?.clone();
         let playhead = f64::from(self.playhead);
         if playhead < clip.start || playhead >= clip.start + clip.duration {
             self.notify(&t("cuts.notOnClip"), false);
@@ -253,9 +264,14 @@ impl Studio {
         }
     }
 
-    /// Drops the selected clip's cuts.
+    /// Drops the selected clip's cuts - a song's marks too.
     pub fn cuts_clear(&mut self) {
-        let Some(media) = self.selected_footage() else {
+        let Some(media) = self
+            .sole_selection()
+            .and_then(|id| self.clip(&id))
+            .and_then(|clip| self.marked_of(clip))
+            .cloned()
+        else {
             return;
         };
         if media.cuts.is_some() {
@@ -269,7 +285,8 @@ impl Studio {
     /// What the Cuts panel shows for `clip`.
     pub(super) fn cut_readout(&self, clip: &Clip) -> CutReadout {
         let media = self.footage_of(clip);
-        let marks = media.and_then(|media| media.cuts.as_ref());
+        // Fork: a song's marks counted too, though it has no cuts to find.
+        let marks = self.marked_of(clip).and_then(|media| media.cuts.as_ref());
         CutReadout {
             footage: media.is_some(),
             progress: media
@@ -291,7 +308,7 @@ impl Studio {
             if skip(&clip.id) {
                 continue;
             }
-            let Some(media) = self.footage_of(clip) else {
+            let Some(media) = self.marked_of(clip) else {
                 continue;
             };
             targets.extend(clip_cuts(clip, media).into_iter().map(|at| at as f32));
@@ -305,7 +322,7 @@ impl Studio {
     /// are left out. Empty for a clip without cuts, or with them kept off
     /// the lanes.
     pub(super) fn cut_paths(&self, clip: &Clip) -> SharedString {
-        let Some(media) = self.footage_of(clip) else {
+        let Some(media) = self.marked_of(clip) else {
             return SharedString::default();
         };
         if media.cuts.as_ref().is_none_or(|marks| marks.hidden) {

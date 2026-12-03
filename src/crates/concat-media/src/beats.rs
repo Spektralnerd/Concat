@@ -117,6 +117,8 @@ const FLOOR: f32 = 1e-3;
 /// How the band levels are kept: natural-log units in eighths, from the
 /// floor up. A step is half a decibel.
 const LEVEL_STEPS: f32 = 8.0;
+/// Fork: the loudness curve's samples a second.
+pub const LOUDNESS_RATE: f64 = 2.0;
 
 /// A frame whose bands average under this many steps above the floor -
 /// three decibels - is silence.
@@ -198,6 +200,9 @@ pub struct Analysis {
     /// How sure the beats are, 0 to 1: the share of them that sit on a hit
     /// in the sound rather than being carried through a quiet stretch.
     pub confidence: f32,
+    /// Fork: how loud the sound is every half second, the bands' mean
+    /// level, 0 to 1 - what tells a song's quiet parts from its loud ones.
+    pub loudness: Vec<f32>,
 }
 
 pub use concat_core::beats::downbeat;
@@ -532,7 +537,29 @@ fn track(features: &Features, bands: usize, tempo: Option<f64>) -> Analysis {
             .collect(),
         accents,
         confidence,
+        loudness: loudness(features, bands),
     }
+}
+
+/// Fork: the bands' mean level over each half second, 0 to 1.
+fn loudness(features: &Features, bands: usize) -> Vec<f32> {
+    if bands == 0 {
+        return Vec::new();
+    }
+    let frames = features.levels.len() / bands;
+    let window = (FPS / LOUDNESS_RATE).round().max(1.0) as usize;
+    (0..frames.div_ceil(window))
+        .map(|chunk| {
+            let from = chunk * window * bands;
+            let to = ((chunk + 1) * window * bands).min(features.levels.len());
+            let levels = &features.levels[from..to];
+            if levels.is_empty() {
+                return 0.0;
+            }
+            let sum: u64 = levels.iter().map(|level| u64::from(*level)).sum();
+            (sum as f32 / levels.len() as f32 / LEVEL_STEPS / 32.0).clamp(0.0, 1.0)
+        })
+        .collect()
 }
 
 /// The steady row at about `near` frames a beat that lands on the most of

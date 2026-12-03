@@ -1304,6 +1304,17 @@ pub struct Studio {
     /// got; and each one's stop. See `beats`.
     beat_jobs: HashMap<String, f32>,
     beat_cancels: HashMap<String, Arc<std::sync::atomic::AtomicBool>>,
+    /// Fork: detections that change the tempo from a moment on, by media
+    /// id: the second into the file from which the new beats replace the
+    /// old. See `Studio::beats_detect_at_here`.
+    beat_merges: HashMap<String, f64>,
+    /// Fork: the Beats panel's taps along to the song, and the tempo they
+    /// make; 0 before two taps.
+    beat_taps: Vec<std::time::Instant>,
+    beat_tapped: f64,
+    /// Fork: the song's loud and quiet parts drawn over its clips, by what
+    /// each was drawn for; see `Studio::section_paths`.
+    section_marks: RefCell<HashMap<String, [SharedString; 3]>>,
     /// Fork: the Scenes sheet's film and what is known of its scenes, while
     /// the sheet is up. See `scenes`.
     scenes: Option<scenes::ScenesView>,
@@ -3276,6 +3287,10 @@ impl Studio {
             stabilize_jobs: HashMap::new(),
             beat_jobs: HashMap::new(),
             beat_cancels: HashMap::new(),
+            beat_merges: HashMap::new(),
+            beat_taps: Vec::new(),
+            beat_tapped: 0.0,
+            section_marks: RefCell::new(HashMap::new()),
             scenes: None,
             cut_jobs: HashMap::new(),
             cut_cancels: HashMap::new(),

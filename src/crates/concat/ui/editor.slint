@@ -458,6 +458,15 @@ export global Editor {
     /// Fork: the selected song's grid made cuts for the Scenes sheet, a cut
     /// every so many beats in turn as `pattern` says ("2", "2 2 1 1").
     callback beats-to-cuts(pattern: string);
+    /// Fork: the same by the song's parts: "4 2 1" is a cut every four
+    /// beats where it is quiet, two in between, one where it is loud.
+    callback beats-to-cuts-by-parts(steps: string);
+    /// Fork: one tap along to the song, for its tempo; the beat at the
+    /// playhead made the first of a bar; the beats from the playhead on
+    /// found again as one steady row at a tempo, those before it kept.
+    callback beats-tap();
+    callback beats-first-here();
+    callback beats-detect-at-here(bpm: float);
     /// Fork: the selected clip's file read through for its cuts, a cut
     /// where a frame's score reaches `threshold`, none sooner than
     /// `min-seconds` after the last; stopped; shown on the lanes or kept
@@ -477,9 +486,10 @@ export global Editor {
     callback reveal-remove();
     /// Fork: a beat effect - "flash", "exposure", "strobe", "zoom" or
     /// "shake" - on the beats `every` names ("beat", "bar", "other",
-    /// "half") within the selected clips, `strength` 0 to 100, fading over
-    /// `decay` frames; and the beat effects taken off them again.
-    callback beatfx-add(kind: string, every: string, strength: float, decay: int);
+    /// "half") within the selected clips, in the song's `part` ("all",
+    /// "quiet", "mid", "loud"), `strength` 0 to 100, fading over `decay`
+    /// frames; and the beat effects taken off them again.
+    callback beatfx-add(kind: string, every: string, part: string, strength: float, decay: int);
     callback beatfx-clear();
     callback clip-enhance-set(on: bool);
     /// The Enhance section's settings and its preview; see EnhancePanel.

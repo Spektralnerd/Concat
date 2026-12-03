@@ -1138,6 +1138,18 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_beats_to_cuts(on_window!(|state, pattern: SharedString| {
         state.beats_to_cuts(&pattern);
     }));
+    editor.on_beats_to_cuts_by_parts(on_window!(|state, steps: SharedString| {
+        state.beats_to_cuts_by_parts(&steps);
+    }));
+    editor.on_beats_tap(on_window!(|state| {
+        state.beats_tap();
+    }));
+    editor.on_beats_first_here(on_window!(|state| {
+        state.beats_first_here();
+    }));
+    editor.on_beats_detect_at_here(on_window!(|state, bpm: f32| {
+        state.beats_detect_at_here(bpm);
+    }));
     editor.on_cuts_remove_here(on_window!(|state| {
         state.cuts_remove_here();
     }));
@@ -1188,9 +1200,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_reveal_remove(on_window!(|state| {
         state.reveal_remove();
     }));
-    editor.on_beatfx_add(on_window!(|state, kind: SharedString, every: SharedString, strength: f32, decay: i32| {
-        state.beatfx_add(&kind, &every, strength, decay);
-    }));
+    editor.on_beatfx_add(on_window!(
+        |state, kind: SharedString, every: SharedString, part: SharedString, strength: f32, decay: i32| {
+            state.beatfx_add(&kind, &every, &part, strength, decay);
+        }
+    ));
     editor.on_beatfx_clear(on_window!(|state| {
         state.beatfx_clear();
     }));
@@ -1768,6 +1782,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         .on_picked(on_window!(|state, id: SharedString| {
             state.prefs.caption_style = Some(id.to_string());
             state.prefs.save(&state.host.dirs);
+        }));
+    app.global::<crate::ui::CaptionStyles>()
+        .on_marks_toggled(on_window!(|state, on: bool| {
+            state.handle(Msg::Captions(CaptionsMsg::MarksToggled(on)));
         }));
     app.global::<Meters>().on_clip_cleared({
         let weak = app.as_weak();

@@ -1487,6 +1487,25 @@ export component PhoneEditor inherits Rectangle {
                 label: I18n.t("cuts.addHere");
                 clicked => { Editor.cuts-add-here(); }
             }
+            // Fork: a song's marks, tapped along as it plays - where its
+            // lines start, for the captions and the Scenes sheet's gaps.
+            if root.is-audio && !Editor.selected-clip.batch-volume: ToolItem {
+                glyph: Glyph.plus;
+                label: I18n.t("marks.addHere");
+                clicked => { Editor.cuts-add-here(); }
+            }
+            if root.is-audio && !Editor.selected-clip.batch-volume: ToolItem {
+                glyph: Glyph.close;
+                label: I18n.t("marks.removeHere");
+                enabled: Editor.selected-clip.cuts-count > 0;
+                clicked => { Editor.cuts-remove-here(); }
+            }
+            if root.is-audio && !Editor.selected-clip.batch-volume
+                && Editor.selected-clip.cuts-count > 0: ToolItem {
+                glyph: Glyph.trash;
+                label: I18n.t("marks.clear");
+                clicked => { Editor.cuts-clear(); }
+            }
             // Fork: another scene in this clip's place, nothing after it
             // moving: the bin opens for the pick.
             if (root.is-picture || root.is-audio) && !Editor.selected-clip.batch-volume: ToolItem {
@@ -2262,6 +2281,7 @@ export component PhoneEditor inherits Rectangle {
             spacing: 12px;
             property <[string]> kinds: ["flash", "exposure", "strobe", "zoom", "shake"];
             property <[string]> everies: ["beat", "bar", "other", "half"];
+            property <[string]> parts: ["all", "quiet", "mid", "loud"];
 
             SheetNote {
                 text: I18n.t("beatfx.what");
@@ -2272,6 +2292,12 @@ export component PhoneEditor inherits Rectangle {
             }
             beatfx-every := SegmentedControl {
                 options: [I18n.t("beatfx.everyBeat"), I18n.t("beatfx.everyBar"), I18n.t("beatfx.everyOther"), I18n.t("beatfx.everyHalf")];
+                current: 0;
+            }
+            // Fork: only in the song's quiet, middling or loud parts - the
+            // band along the song's top on the lanes.
+            beatfx-part := SegmentedControl {
+                options: [I18n.t("beatfx.partAll"), I18n.t("beatfx.partQuiet"), I18n.t("beatfx.partMid"), I18n.t("beatfx.partLoud")];
                 current: 0;
             }
             HorizontalLayout {
@@ -2315,7 +2341,7 @@ export component PhoneEditor inherits Rectangle {
                 label: I18n.t("beatfx.add");
                 clicked => {
                     Editor.beatfx-add(beatfx.kinds[beatfx-kind.current], beatfx.everies[beatfx-every.current],
-                        beatfx-strength.current, Math.round(beatfx-decay.current));
+                        beatfx.parts[beatfx-part.current], beatfx-strength.current, Math.round(beatfx-decay.current));
                     Focus.release();
                 }
             }

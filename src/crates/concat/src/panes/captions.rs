@@ -65,6 +65,8 @@ pub enum CaptionsMsg {
     LanguageChanged(i32),
     PlacementChanged(i32),
     SizeChanged(i32),
+    /// Fork: the script on the song's marks, or at reading pace.
+    MarksToggled(bool),
     /// Run the pass the sheet describes.
     Begin,
     Cancel,
@@ -144,6 +146,9 @@ pub struct CaptionsPane {
     timings: Timings,
     /// What the style picker's search holds.
     pub style_query: String,
+    /// Fork: the script's lines laid one to each gap between the song's
+    /// marks from the playhead, rather than at reading pace.
+    pub on_marks: bool,
 }
 
 impl CaptionsPane {
@@ -218,6 +223,10 @@ impl CaptionsPane {
                 self.placement = (index.max(0) as usize).min(2);
             }
             CaptionsMsg::SizeChanged(index) => self.size = (index.max(0) as usize).min(2),
+            CaptionsMsg::MarksToggled(on) => {
+                self.on_marks = on;
+                self.message.clear();
+            }
             CaptionsMsg::Begin => {
                 if self.from_voice {
                     self.run_sound(studio);
@@ -535,6 +544,10 @@ impl CaptionsPane {
 
     /// The script as titles, one after another from the playhead.
     fn run_script(&mut self, studio: &mut Studio) {
+        if self.on_marks {
+            self.run_marks(studio);
+            return;
+        }
         let lines = script_captions(&self.text);
         if lines.is_empty() {
             self.message = t("captions.nothingToCaptionYet");
@@ -557,6 +570,53 @@ impl CaptionsPane {
             "captions: placed {count} captions from a script, from {:.2} s",
             studio.playhead
         );
+        let _told = crate::studio::Asked::told();
+        studio.apply(Command::Batch {
+            commands: font.into_iter().chain(commands).collect(),
+        });
+        studio.notify(&tf("captions.addedCaptions", &[&count]), false);
+    }
+
+    /// Fork: the script's lines on the song's marks: each typed line from
+    /// one mark to the next, from the first mark at or after the playhead;
+    /// lines past the last mark at reading pace after it. One batch.
+    fn run_marks(&mut self, studio: &mut Studio) {
+        let lines: Vec<String> = self
+            .text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect();
+        if lines.is_empty() {
+            self.message = t("captions.nothingToCaptionYet");
+            return;
+        }
+        let playhead = f64::from(studio.playhead);
+        let marks: Vec<f64> = song_marks(studio)
+            .into_iter()
+            .filter(|at| *at >= playhead - 1e-3)
+            .collect();
+        if marks.is_empty() {
+            self.message = t("captions.noMarks");
+            return;
+        }
+        let look = self.look();
+        let (base, font) = caption_base(studio);
+        let mut commands = Vec::new();
+        let mut at = marks[0];
+        for (index, line) in lines.into_iter().enumerate() {
+            let start = marks.get(index).copied().unwrap_or(at);
+            let seconds = match marks.get(index + 1) {
+                Some(next) => (next - start).max(0.1),
+                None => (line.chars().count() as f64 / f64::from(CHARS_PER_SECOND)).clamp(1.0, 7.0),
+            };
+            commands.push(caption_clip(line, start, seconds, look, base.as_ref()));
+            at = start + seconds;
+        }
+        let count = commands.len();
+        self.open = false;
+        log::info!("captions: placed {count} lines on the song's marks from {playhead:.2} s");
         let _told = crate::studio::Asked::told();
         studio.apply(Command::Batch {
             commands: font.into_iter().chain(commands).collect(),
@@ -712,6 +772,7 @@ impl CaptionsPane {
             .into(),
             ready: !installed(&studio.settings.transcribers).is_empty(),
             message: self.message.as_str().into(),
+            on_marks: self.on_marks,
         }
     }
 }
@@ -847,6 +908,38 @@ fn follow_selection(
         return Some(selected);
     }
     clip.filter(|id| sounds(id)).map(str::to_owned)
+}
+
+/// Fork: the marks of the song, in timeline seconds, in order: the
+/// selected clip's when it has any, else every sound clip's - the moments
+/// tapped along to it, or its beat cuts.
+fn song_marks(studio: &Studio) -> Vec<f64> {
+    let project = studio.project();
+    let timeline = studio.timeline();
+    let marks_of = |clip: &concat_project::model::Clip| -> Vec<f64> {
+        project
+            .media_by_id(&clip.media_id)
+            .map(|media| concat_project::beats::clip_cuts(clip, media))
+            .unwrap_or_default()
+    };
+    let selected = studio
+        .sole_selection()
+        .and_then(|id| timeline.clips.iter().find(|clip| clip.id == id))
+        .map(|clip| marks_of(clip))
+        .unwrap_or_default();
+    let mut marks = if selected.is_empty() {
+        timeline
+            .clips
+            .iter()
+            .filter(|clip| clip.kind == ClipKind::Audio)
+            .flat_map(|clip| marks_of(clip))
+            .collect()
+    } else {
+        selected
+    };
+    marks.sort_by(f64::total_cmp);
+    marks.dedup_by(|b, a| (*b - *a).abs() < 1e-3);
+    marks
 }
 
 /// A clip on the timeline whose voice can be captioned, as the sheet's

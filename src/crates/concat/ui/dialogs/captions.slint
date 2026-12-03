@@ -21,6 +21,9 @@ export global CaptionStyles {
     in property <TextPresetData> current;
     callback query-changed(text: string);
     callback picked(id: string);
+    /// Fork: a script's lines laid on the song's marks rather than at
+    /// reading pace.
+    callback marks-toggled(on: bool);
 }
 
 // Captions: what the tray's Captions tool opens.
@@ -82,6 +85,9 @@ export struct CaptionsSheetData {
     ready: bool,
     /// Why the last run failed, when it did.
     message: string,
+    /// Fork: the script's lines go one to each gap between the song's
+    /// marks, from the playhead, rather than at reading pace.
+    on-marks: bool,
 }
 
 /// The sheet's body on its own: the Library's Text page shows it in place
@@ -220,6 +226,24 @@ export component CaptionsForm inherits VerticalLayout {
                     color: Theme.fg-dim;
                     font-size: Theme.fs-lg;
                 }
+            }
+        }
+
+        // Fork: lyrics on the song's marks - a line from each mark tapped
+        // to the next.
+        if !root.data.running && !root.from-voice: DialogSection {
+            title: I18n.t("captions.onMarks");
+            hint: I18n.t("captions.onMarksHelp");
+            switchable: true;
+            on: root.data.on-marks;
+            open: root.data.on-marks;
+            switched(on) => { CaptionStyles.marks-toggled(on); }
+
+            Text {
+                text: I18n.t("captions.onMarksHelp");
+                color: Theme.fg-muted;
+                font-size: Theme.fs-sm;
+                wrap: word-wrap;
             }
         }
 

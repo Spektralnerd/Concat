@@ -146,6 +146,11 @@ export struct ClipData {
     /// Fork: an edit's cuts, the lines another film is cut to, drawn as
     /// `beat-lines` is; empty with none, or with them kept off the lanes.
     cut-lines: string,
+    /// Fork: the song's quiet, middling and loud parts, a band along the
+    /// clip's top drawn as `beat-lines` is; empty without a grid.
+    section-quiet: string,
+    section-mid: string,
+    section-loud: string,
 }
 
 
@@ -546,6 +551,8 @@ export struct SelectedClipData {
     beats-bars: bool,
     beats-offset: float,
     beats-hidden: bool,
+    /// Fork: the tempo tapped along on the Beats panel, 0 before two taps.
+    beats-tapped: float,
 
     // Fork: the cuts of the clip's file, when it is an edit to cut to (see
     // the phone's Cuts sheet): whether it has a picture from a file at

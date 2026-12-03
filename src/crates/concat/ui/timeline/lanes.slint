@@ -472,6 +472,41 @@ component Clip inherits Rectangle {
             fit: fill;
             fill: Theme.fg.with-alpha(0.45);
         }
+        // Fork: the song's parts along its top - blue quiet, amber in
+        // between, red loud - for where a drop or a break falls.
+        if root.item.section-quiet != "": Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            commands: root.item.section-quiet;
+            viewbox-width: 1;
+            viewbox-height: 1;
+            fit: fill;
+            fill: #4a8cf0b3;
+        }
+        if root.item.section-mid != "": Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            commands: root.item.section-mid;
+            viewbox-width: 1;
+            viewbox-height: 1;
+            fit: fill;
+            fill: #f0b43cb3;
+        }
+        if root.item.section-loud != "": Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            commands: root.item.section-loud;
+            viewbox-width: 1;
+            viewbox-height: 1;
+            fit: fill;
+            fill: #f04646cc;
+        }
         if root.item.beat-lines != "": Path {
             x: 0;
             y: 0;

@@ -25,7 +25,15 @@ pub(super) struct BeatReadout {
     pub bars: bool,
     pub offset: f32,
     pub hidden: bool,
+    /// Fork: the tempo tapped along, 0 before two taps.
+    pub tapped: f32,
 }
+
+/// Fork: how far down a clip the band of the song's parts reaches.
+const SECTION_BAND: f64 = 0.22;
+
+/// Fork: taps further apart than this start a new count.
+const TAP_RESET: f64 = 2.5;
 
 /// The fewest pixels between two marks of a kind for them to be drawn;
 /// closer, a zoomed-out song would be a smear of them.
@@ -66,6 +74,98 @@ impl Studio {
         if bpm.is_finite() && bpm > 0.0 {
             self.find_beats(Some(f64::from(bpm)));
         }
+    }
+
+    /// Fork: the beats from the playhead on found again as one steady row
+    /// at `bpm`, those before it kept: a song whose tempo changes there.
+    pub fn beats_detect_at_here(&mut self, bpm: f32) {
+        if !(bpm.is_finite() && bpm > 0.0) {
+            return;
+        }
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
+            return;
+        };
+        let Some(media) = self.sounding_media(&clip).cloned() else {
+            return;
+        };
+        if media.beats.as_ref().is_none_or(|grid| grid.beats.len() < 2) {
+            self.find_beats(Some(f64::from(bpm)));
+            return;
+        }
+        let playhead = f64::from(self.playhead);
+        if playhead < clip.start || playhead >= clip.start + clip.duration {
+            self.notify(&t("cuts.notOnClip"), false);
+            return;
+        }
+        let source = clip.source_start
+            + concat_project::speed::source_consumed(&clip, playhead - clip.start);
+        if self.beat_jobs.contains_key(&media.id) {
+            return;
+        }
+        self.beat_merges.insert(media.id.clone(), source);
+        self.find_beats(Some(f64::from(bpm)));
+    }
+
+    /// Fork: the beat nearest the playhead made the first of a bar and a
+    /// line of the grid - the "one" put where it is heard.
+    pub fn beats_first_here(&mut self) {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
+            return;
+        };
+        let playhead = f64::from(self.playhead);
+        if playhead < clip.start || playhead >= clip.start + clip.duration {
+            self.notify(&t("cuts.notOnClip"), false);
+            return;
+        }
+        let source = clip.source_start
+            + concat_project::speed::source_consumed(&clip, playhead - clip.start);
+        self.change_grid(None, |grid| {
+            let mut next = grid.clone();
+            if let Some(index) = (0..grid.beats.len()).min_by(|&a, &b| {
+                (grid.beats[a] + grid.offset - source)
+                    .abs()
+                    .total_cmp(&(grid.beats[b] + grid.offset - source).abs())
+            }) {
+                next.first = index as i64;
+                next.tidy();
+            }
+            next
+        });
+    }
+
+    /// Fork: one tap along to the song: after two, the tempo the taps make
+    /// - the middle of their last gaps - for the panel's BPM field. A pause
+    /// of a few seconds starts the count again.
+    pub fn beats_tap(&mut self) {
+        let now = std::time::Instant::now();
+        if self
+            .beat_taps
+            .last()
+            .is_some_and(|last| now.duration_since(*last).as_secs_f64() > TAP_RESET)
+        {
+            self.beat_taps.clear();
+        }
+        self.beat_taps.push(now);
+        if self.beat_taps.len() > 12 {
+            self.beat_taps.remove(0);
+        }
+        let mut gaps: Vec<f64> = self
+            .beat_taps
+            .windows(2)
+            .map(|pair| pair[1].duration_since(pair[0]).as_secs_f64())
+            .filter(|gap| *gap > 0.05)
+            .collect();
+        if gaps.is_empty() {
+            self.beat_tapped = 0.0;
+            return;
+        }
+        gaps.sort_by(f64::total_cmp);
+        let middle = if gaps.len() % 2 == 1 {
+            gaps[gaps.len() / 2]
+        } else {
+            (gaps[gaps.len() / 2 - 1] + gaps[gaps.len() / 2]) / 2.0
+        };
+        self.beat_tapped = 60.0 / middle;
     }
 
     /// See [`Studio::beats_detect`]: at `tempo` when it is given.
@@ -161,6 +261,49 @@ impl Studio {
             "beats: {count} beats at {tempo:.1} BPM, {:.0} % on a hit",
             found.confidence * 100.0
         );
+        // Fork: a tempo change from a moment on keeps the beats before it
+        // and how they are counted.
+        if let Some(from) = self.beat_merges.remove(&media_id)
+            && before.beats.len() > 1
+        {
+            let gap = 60.0 / found.tempo.max(1.0);
+            let mut beats = Vec::new();
+            let mut accents = Vec::new();
+            for (index, beat) in before.beats.iter().enumerate() {
+                if *beat < from - gap / 2.0 {
+                    beats.push(*beat);
+                    accents.push(before.accents.get(index).copied().unwrap_or(0.0));
+                }
+            }
+            let kept = beats.len();
+            for (index, beat) in found.beats.iter().enumerate() {
+                if *beat >= from - gap / 2.0
+                    && beats.last().is_none_or(|last| beat - last > gap * 0.4)
+                {
+                    beats.push(*beat);
+                    accents.push(found.accents.get(index).copied().unwrap_or(0.0));
+                }
+            }
+            let mut grid = BeatGrid {
+                beats,
+                accents,
+                tempo: found.tempo,
+                loudness: found.loudness,
+                hidden: false,
+                ..before.clone()
+            };
+            grid.tidy();
+            let merged = grid.beats.len();
+            log::info!(
+                "beats: {tempo:.1} BPM from {from:.2} s on, {kept} beats kept before it"
+            );
+            self.apply(Command::SetMediaBeats {
+                media_id,
+                beats: Some(grid),
+            });
+            self.notify(&tf("beats.found", &[&format!("{tempo:.1}"), &merged]), false);
+            return;
+        }
         let mut grid = BeatGrid::found(
             found.tempo,
             found.beats,
@@ -172,6 +315,7 @@ impl Studio {
         );
         grid.offset = before.offset;
         grid.hidden = false;
+        grid.loudness = found.loudness;
         self.apply(Command::SetMediaBeats {
             media_id,
             beats: Some(grid),
@@ -292,7 +436,64 @@ impl Studio {
             bars: grid.is_none_or(|grid| grid.bars),
             offset: grid.map_or(0.0, |grid| (grid.offset * 1000.0) as f32),
             hidden: grid.is_some_and(|grid| grid.hidden),
+            tapped: self.beat_tapped as f32,
         }
+    }
+
+    /// Fork: the song's quiet, middling and loud parts over a clip on the
+    /// lanes, as path commands in a 1x1 box over the whole clip - a band
+    /// along its top in three colours. Empty with no grid, one hidden, or
+    /// one found before loudness was kept.
+    pub(super) fn section_paths(&self, clip: &Clip) -> [SharedString; 3] {
+        let Some(media) = self.sounding_media(clip) else {
+            return Default::default();
+        };
+        let Some(grid) = media
+            .beats
+            .as_ref()
+            .filter(|grid| !grid.hidden && !grid.loudness.is_empty())
+        else {
+            return Default::default();
+        };
+        let duration = clip.duration;
+        if duration <= 0.0 {
+            return Default::default();
+        }
+        let key = format!(
+            "{}|{}|{}|{:.4}|{:.4}",
+            media.id, clip.id, self.revision, clip.source_start, duration
+        );
+        if let Some(cached) = self.section_marks.borrow().get(&key) {
+            return cached.clone();
+        }
+        let consumed = concat_project::speed::source_consumed(clip, duration);
+        let (first, last) = (clip.source_start, clip.source_start + consumed);
+        let mut paths = [String::new(), String::new(), String::new()];
+        for section in grid.sections() {
+            let from = section.start.max(first);
+            let to = section.end.min(last - 1e-6);
+            if to <= from {
+                continue;
+            }
+            let (Some(left), Some(right)) = (
+                concat_project::beats::timeline_of(clip, from),
+                concat_project::beats::timeline_of(clip, to),
+            ) else {
+                continue;
+            };
+            let (left, right) = ((left - clip.start) / duration, (right - clip.start) / duration);
+            let _ = write!(
+                paths[usize::from(section.level.min(2))],
+                "M{left:.6} 0L{right:.6} 0L{right:.6} {SECTION_BAND}L{left:.6} {SECTION_BAND}Z"
+            );
+        }
+        let built = paths.map(SharedString::from);
+        let mut marks = self.section_marks.borrow_mut();
+        if marks.len() >= 256 {
+            marks.clear();
+        }
+        marks.insert(key, built.clone());
+        built
     }
 
     /// The lines of every beat grid on the lanes, in timeline seconds:
