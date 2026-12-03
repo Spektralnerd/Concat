@@ -52,6 +52,62 @@ pub(crate) struct ScenesView {
     images_page: Option<usize>,
     /// The scene last played on the monitor.
     playing: Option<usize>,
+    /// Fork: only the scenes starred for this film are shown.
+    only_stars: bool,
+}
+
+/// Fork: the scenes starred for each film, by the frame each starts at,
+/// keyed by the film's file name - one film serves many edits, so the
+/// stars are the app's, not a project's. Read once, written on each
+/// change.
+static STARS: Mutex<Option<HashMap<String, std::collections::BTreeSet<i64>>>> = Mutex::new(None);
+
+fn stars_file(dirs: &concat_host::dirs::AppDirs) -> PathBuf {
+    dirs.data.join("scene-stars.json")
+}
+
+fn film_key(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+fn with_stars<T>(
+    dirs: &concat_host::dirs::AppDirs,
+    work: impl FnOnce(&mut HashMap<String, std::collections::BTreeSet<i64>>) -> T,
+) -> T {
+    let mut slot = STARS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let stars = slot.get_or_insert_with(|| {
+        std::fs::read(stars_file(dirs))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    });
+    work(stars)
+}
+
+/// The scenes of `list` a view shows, by index: all of them, or only the
+/// starred ones.
+fn shown_scenes(view: &ScenesView, list: &SceneList, dirs: &concat_host::dirs::AppDirs) -> Vec<usize> {
+    if !view.only_stars {
+        return (0..list.len()).collect();
+    }
+    let key = film_key(&view.path);
+    with_stars(dirs, |stars| {
+        let starred = stars.get(&key);
+        (0..list.len())
+            .filter(|&scene| starred.is_some_and(|set| set.contains(&(list.scene(scene).0 as i64))))
+            .collect()
+    })
+}
+
+fn is_starred(view: &ScenesView, list: &SceneList, scene: usize, dirs: &concat_host::dirs::AppDirs) -> bool {
+    let key = film_key(&view.path);
+    with_stars(dirs, |stars| {
+        stars
+            .get(&key)
+            .is_some_and(|set| set.contains(&(list.scene(scene).0 as i64)))
+    })
 }
 
 /// A read through a film in the background.
@@ -138,6 +194,8 @@ pub(super) struct ScenesReadout {
     pub fill_slow: bool,
     /// Scenes are laid down with their own sound.
     pub sound: bool,
+    /// Fork: only the starred scenes are shown.
+    pub only_stars: bool,
 }
 
 /// A length in seconds with one decimal, the decimal mark the
@@ -209,6 +267,7 @@ impl Studio {
             images: HashMap::new(),
             images_page: None,
             playing: None,
+            only_stars: false,
         });
         self.scenes_load(path);
     }
@@ -344,10 +403,18 @@ impl Studio {
         if view.images_page == Some(page) {
             return;
         }
+        let shown = shown_scenes(view, &list, &self.host.dirs);
+        let Some(view) = self.scenes.as_mut() else {
+            return;
+        };
         view.images_page = Some(page);
         view.images.clear();
         let path = view.path.clone();
-        let scenes = page * PAGE..((page + 1) * PAGE).min(list.len());
+        let scenes: Vec<usize> = shown
+            .get(page * PAGE..((page + 1) * PAGE).min(shown.len()))
+            .map(<[usize]>::to_vec)
+            .unwrap_or_default();
+        let scenes = scenes.into_iter();
         spawn_in_project(
             move || {
                 scenes
@@ -386,13 +453,14 @@ impl Studio {
 
     /// Turns to page `page`, from 0.
     pub fn scenes_page_to(&mut self, page: i32) {
+        let shown = self
+            .scenes
+            .as_ref()
+            .and_then(|view| Some(shown_scenes(view, view.list.as_ref()?, &self.host.dirs).len()));
         let Some(view) = self.scenes.as_mut() else {
             return;
         };
-        let pages = view
-            .list
-            .as_ref()
-            .map_or(1, |list| list.len().div_ceil(PAGE).max(1));
+        let pages = shown.map_or(1, |count| count.div_ceil(PAGE).max(1));
         let page = (page.max(0) as usize).min(pages - 1);
         if page != view.page {
             view.page = page;
@@ -417,6 +485,58 @@ impl Studio {
                 view.picked.remove(at);
             }
             None => view.picked.push(scene),
+        }
+    }
+
+    /// Fork: stars scene `scene` for this film, or takes its star away.
+    pub fn scenes_star(&mut self, scene: i32) {
+        let Some(view) = self.scenes.as_ref() else {
+            return;
+        };
+        let (Some(list), Ok(scene)) = (view.list.clone(), usize::try_from(scene)) else {
+            return;
+        };
+        if scene >= list.len() {
+            return;
+        }
+        let key = film_key(&view.path);
+        let start = list.scene(scene).0 as i64;
+        let dirs = &self.host.dirs;
+        let written = with_stars(dirs, |stars| {
+            let set = stars.entry(key).or_default();
+            if !set.remove(&start) {
+                set.insert(start);
+            }
+            serde_json::to_vec(&*stars)
+        });
+        if let Ok(bytes) = written {
+            let file = stars_file(dirs);
+            if let Some(folder) = file.parent() {
+                let _ = std::fs::create_dir_all(folder);
+            }
+            if let Err(error) = std::fs::write(&file, bytes) {
+                log::warn!("scenes: stars not written to {}: {error}", file.display());
+            }
+        }
+        // A star taken away while only the stars show leaves the page.
+        if let Some(view) = self.scenes.as_mut()
+            && view.only_stars
+        {
+            view.images_page = None;
+            self.scenes_fetch();
+        }
+    }
+
+    /// Fork: only the starred scenes shown, or every scene again.
+    pub fn scenes_only_stars_set(&mut self, on: bool) {
+        let Some(view) = self.scenes.as_mut() else {
+            return;
+        };
+        if view.only_stars != on {
+            view.only_stars = on;
+            view.page = 0;
+            view.images_page = None;
+            self.scenes_fetch();
         }
     }
 
@@ -766,6 +886,7 @@ impl Studio {
             fill_part: fill_knobs().0,
             fill_slow: fill_knobs().1,
             sound: !self.prefs.scenes_muted,
+            only_stars: false,
         };
         let Some(view) = self.scenes.as_ref() else {
             return readout;
@@ -858,7 +979,9 @@ impl Studio {
         } else {
             tf("scenes.fromNoPictures", &[&list.len(), &source])
         };
-        readout.pages = list.len().div_ceil(PAGE).max(1) as i32;
+        let shown = shown_scenes(view, list, &self.host.dirs);
+        readout.only_stars = view.only_stars;
+        readout.pages = shown.len().div_ceil(PAGE).max(1) as i32;
         if let Some(scene) = view.playing
             && self.source.as_ref().is_some_and(|source| {
                 source.playing && source.media_id == view.media_id && source.card.is_empty()
@@ -868,8 +991,10 @@ impl Studio {
         }
         readout.page = view.page as i32;
         readout.picked = view.picked.len() as i32;
-        let first = view.page * PAGE;
-        readout.cards = (first..((view.page + 1) * PAGE).min(list.len()))
+        let first = (view.page * PAGE).min(shown.len());
+        readout.cards = shown[first..((view.page + 1) * PAGE).min(shown.len())]
+            .iter()
+            .copied()
             .map(|scene| {
                 let (start, end) = list.scene(scene);
                 let picture = view.images.get(&scene).cloned();
@@ -885,6 +1010,7 @@ impl Studio {
                         .iter()
                         .position(|&held| held == scene)
                         .map_or(0, |at| at as i32 + 1),
+                    star: is_starred(view, list, scene, &self.host.dirs),
                 }
             })
             .collect();

@@ -1332,5 +1332,13 @@
   "beatfx.pickClips": "Select the picture clips the effect should go on.",
   "beatfx.noBeats": "No beats found yet - open Beats on the music clip and detect them first.",
   "beatfx.noneInside": "No beat of that kind falls within the selected clips.",
-  "beatfx.added": "Put on {0} beats."
+  "beatfx.added": "Put on {0} beats.",
+  "beatcut.pattern": "Beat cut",
+  "beatcut.help": "Cuts on the song's beats for the Scenes sheet to lay scenes between: a cut every so many beats, the steps taken in turn - \"2\" every two beats, \"2 2 1 1\" two long and two short, \"1 0.5 0.5\" with half beats. From the first bar of the clip on. Then open Scenes, pick scenes and lay them into the gaps; with the playhead in a gap, one scene fills that gap.",
+  "beatcut.make": "Make cuts",
+  "beatcut.pickSong": "Select the music clip whose beats should become cuts.",
+  "beatcut.badPattern": "The pattern needs steps in beats, like 2 or 2 2 1 1.",
+  "beatcut.tooFew": "That pattern gives no cuts within the clip.",
+  "beatcut.done": "{0} cuts on the beats - now lay scenes into them from the Scenes sheet.",
+  "scenes.onlyStars": "Only starred scenes"
 }

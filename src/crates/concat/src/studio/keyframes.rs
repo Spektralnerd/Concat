@@ -2005,6 +2005,7 @@ impl Studio {
         editor.set_scenes_fill_part(scenes.fill_part);
         editor.set_scenes_fill_slow(scenes.fill_slow);
         editor.set_scenes_sound(scenes.sound);
+        editor.set_scenes_only_stars(scenes.only_stars);
         // Fork: the smooth slow motion queue.
         let queue = self.smooth_queue_readout();
         editor.set_smooth_queue_active(queue.active);

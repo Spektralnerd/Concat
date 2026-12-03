@@ -35,6 +35,8 @@ export struct SceneCardData {
     length: string,
     /// Where it is in the order of the picks, from 1, or 0.
     pick: int,
+    /// Fork: starred for this film.
+    star: bool,
 }
 
 // Everything the four editor views read and everything they report, in one
@@ -197,6 +199,11 @@ export global Editor {
     /// volume, for an edit cut to music. Kept from one run to the next.
     in-out property <bool> scenes-sound: true;
     callback scenes-sound-set(on: bool);
+    /// Fork: a scene starred for its film, or its star taken away; only
+    /// the starred scenes shown, or all.
+    callback scenes-star(index: int);
+    in-out property <bool> scenes-only-stars;
+    callback scenes-only-stars-set(on: bool);
     /// Fork: the Ausschnitt sheet - another stretch of the selected clip's
     /// footage in the same place. Opened; a finger down on the strip,
     /// moved `moved` points along a strip `width` points wide, and up; a
@@ -448,6 +455,9 @@ export global Editor {
     callback beats-shift(beats: int);
     callback beats-tempo(factor: int);
     callback beats-clear();
+    /// Fork: the selected song's grid made cuts for the Scenes sheet, a cut
+    /// every so many beats in turn as `pattern` says ("2", "2 2 1 1").
+    callback beats-to-cuts(pattern: string);
     /// Fork: the selected clip's file read through for its cuts, a cut
     /// where a frame's score reaches `threshold`, none sooner than
     /// `min-seconds` after the last; stopped; shown on the lanes or kept

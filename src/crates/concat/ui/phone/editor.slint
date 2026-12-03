@@ -132,6 +132,8 @@ component PhoneSceneGrid inherits Rectangle {
 
     callback picked(index: int);
     callback play(index: int);
+    /// Fork: the star on a card tapped.
+    callback starred(index: int);
 
     property <length> gap: 8px;
     property <int> cols: 3;
@@ -227,6 +229,28 @@ component PhoneSceneGrid inherits Rectangle {
 
         TouchArea {
             clicked => { root.picked(card.index); }
+        }
+
+        // Fork: a star for the scene, at the picture's foot on the left -
+        // over the card's own tap, which picks.
+        Rectangle {
+            x: 4px;
+            y: root.picture-h - self.height - 4px;
+            width: 32px;
+            height: 32px;
+            border-radius: 16px;
+            background: #0000008c;
+
+            Text {
+                text: card.star ? "★" : "☆";
+                color: card.star ? #ffd54a : #ffffffd9;
+                font-size: Theme.fs-lg;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                clicked => { root.starred(card.index); }
+            }
         }
 
         // Play on the monitor, start to end: over the picture's foot, and
@@ -1727,6 +1751,12 @@ export component PhoneEditor inherits Rectangle {
                 }
             }
 
+            // Fork: only the starred scenes, to find a moment again.
+            if Editor.scenes-listed: SwitchRow {
+                label: I18n.t("scenes.onlyStars");
+                checked: Editor.scenes-only-stars;
+                toggled(on) => { Editor.scenes-only-stars-set(on); }
+            }
             if Editor.scenes-listed && Editor.scenes-pages > 1: ScenePages { }
             if Editor.scenes-listed: PhoneSceneGrid {
                 cards: Editor.scenes-cards;
@@ -1734,6 +1764,7 @@ export component PhoneEditor inherits Rectangle {
                 playing: Editor.scenes-playing;
                 picked(index) => { Editor.scenes-pick(index); }
                 play(index) => { Editor.scenes-play(index); }
+                starred(index) => { Editor.scenes-star(index); }
             }
             if Editor.scenes-listed && Editor.scenes-pages > 1: ScenePages { }
 

@@ -7,7 +7,7 @@ import { Glyph } from "../icons.slint";
 import { Editor } from "../editor.slint";
 import { SelectedClipData } from "../timeline/model.slint";
 import { Row, Section, SectionBody, SectionHeader } from "../primitives/panel.slint";
-import { Button, Progress } from "../primitives/modal.slint";
+import { Button, Field, Progress } from "../primitives/modal.slint";
 import { NumberField } from "../primitives/number-field.slint";
 import { Focus } from "../util.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
@@ -32,6 +32,8 @@ export component BeatPanel inherits VerticalLayout {
     /// The tempo to find a steady row at, as typed; the grid's own until
     /// then.
     property <float> bpm;
+    /// Fork: the steps of the beat cut, in beats, as typed.
+    property <string> pattern: "2";
 
     function seed() {
         root.per-bar = root.selected.beats-per-bar;
@@ -225,6 +227,30 @@ export component BeatPanel inherits VerticalLayout {
                 label: I18n.t("beats.show");
                 checked: !root.selected.beats-hidden;
                 toggled(on) => { root.count(root.selected.beats-bars, !on); }
+            }
+
+            // Fork: the grid as cuts - a cut every so many beats in turn -
+            // for the Scenes sheet to lay scenes between, one gap at a time
+            // from the playhead.
+            if root.found && !root.running: Row {
+                label: I18n.t("beatcut.pattern");
+                HelpButton {
+                    text: I18n.t("beatcut.help");
+                }
+                Field {
+                    horizontal-stretch: 1;
+                    value: root.pattern;
+                    placeholder: "2 2 1 1";
+                    edited(text) => { root.pattern = text; }
+                }
+                Button {
+                    label: I18n.t("beatcut.make");
+                    glyph: Glyph.razor;
+                    clicked => {
+                        Editor.beats-to-cuts(root.pattern);
+                        Focus.release();
+                    }
+                }
             }
         }
     }

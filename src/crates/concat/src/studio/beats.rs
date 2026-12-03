@@ -35,7 +35,7 @@ impl Studio {
     /// The bin entry of a clip that plays sound - a sound clip, or a
     /// picture with its own sound still on it - which is what holds the
     /// beats it plays.
-    fn sounding_media(&self, clip: &Clip) -> Option<&model::MediaItem> {
+    pub(super) fn sounding_media(&self, clip: &Clip) -> Option<&model::MediaItem> {
         let media = self.project().media_by_id(&clip.media_id)?;
         let sounding = match clip.kind {
             model::ClipKind::Audio => true,

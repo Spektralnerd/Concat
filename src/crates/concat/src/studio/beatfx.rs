@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use concat_project::beats::timeline_of;
+use concat_project::beats::{CutMarks, beat_cuts, timeline_of};
 use concat_project::model::{
     Cutout, CutoutMode, KeyEase, KeyProperty, ParamKey, ShapeKind, ShapeStyle, Subject,
 };
@@ -134,7 +134,72 @@ fn first_value(clip: &Clip, property: KeyProperty, constant: f64) -> f64 {
         .map_or(constant, |key| key.value)
 }
 
+/// A pattern of steps in beats as typed: "2", "2 2 1 1", "2-2-1-1",
+/// "4·2·1·1", "1 0,5 0,5" - a comma between digits is a decimal mark
+/// where it cannot be a list, as German writes halves.
+pub(super) fn parse_pattern(text: &str) -> Vec<f64> {
+    let mut steps = Vec::new();
+    for token in text.split(|c: char| c.is_whitespace() || "-·;/|+x*".contains(c)) {
+        if token.is_empty() {
+            continue;
+        }
+        match token.replace(',', ".").parse::<f64>() {
+            Ok(step) => steps.push(step),
+            Err(_) => steps.extend(token.split(',').filter_map(|part| part.parse::<f64>().ok())),
+        }
+    }
+    steps.retain(|step| step.is_finite() && *step >= 0.125 && *step <= 64.0);
+    steps
+}
+
 impl Studio {
+    /// Fork: the selected song's beat grid made cuts - a cut every so
+    /// many beats in turn, as `pattern` says - for the Scenes sheet to lay
+    /// scenes between: the beat edit, and one gap filled at a time from
+    /// the playhead.
+    pub fn beats_to_cuts(&mut self, pattern: &str) {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
+            self.notify(&t("beatcut.pickSong"), true);
+            return;
+        };
+        let Some(media) = self.sounding_media(&clip).cloned() else {
+            self.notify(&t("beatcut.pickSong"), true);
+            return;
+        };
+        let Some(grid) = media.beats.as_ref().filter(|grid| grid.beats.len() > 1) else {
+            self.notify(&t("beatfx.noBeats"), true);
+            return;
+        };
+        let steps = parse_pattern(pattern);
+        if steps.is_empty() {
+            self.notify(&t("beatcut.badPattern"), true);
+            return;
+        }
+        let rate = clip
+            .speed_curve
+            .as_deref()
+            .map_or(clip.speed, concat_project::speed::average_speed)
+            .max(1e-3);
+        let from = clip.source_start;
+        let to = clip.source_start + clip.duration * rate;
+        let times = beat_cuts(grid, &steps, from, to);
+        if times.len() < 2 {
+            self.notify(&t("beatcut.tooFew"), true);
+            return;
+        }
+        let count = times.len();
+        self.flush_commit();
+        self.apply(Command::SetMediaCuts {
+            media_id: media.id.clone(),
+            cuts: Some(CutMarks {
+                times,
+                hidden: false,
+            }),
+        });
+        log::info!("beat cut: {count} cuts on {} by {steps:?}", media.name);
+        self.notify(&tf("beatcut.done", &[&count]), false);
+    }
+
     /// Every beat of every grid the timeline's sounding clips carry, in
     /// timeline seconds, in order.
     pub(super) fn song_beats(&self) -> Vec<SongBeat> {
@@ -744,6 +809,17 @@ mod tests {
         assert_eq!(Studio::beats_within(&b, Every::Bar, 0.0, 8.0), vec![0.0, 2.0, 4.0, 6.0]);
         assert_eq!(Studio::beats_within(&b, Every::Other, 0.9, 3.0), vec![1.0, 2.0]);
         assert_eq!(Studio::beats_within(&b, Every::Half, 1.0, 2.0), vec![1.0, 1.25, 1.5, 1.75]);
+    }
+
+    #[test]
+    fn patterns_read_as_typed() {
+        assert_eq!(parse_pattern("2"), vec![2.0]);
+        assert_eq!(parse_pattern("2 2 1 1"), vec![2.0, 2.0, 1.0, 1.0]);
+        assert_eq!(parse_pattern("2-2-1-1"), vec![2.0, 2.0, 1.0, 1.0]);
+        assert_eq!(parse_pattern("4·2·1·1"), vec![4.0, 2.0, 1.0, 1.0]);
+        assert_eq!(parse_pattern("1 0,5 0,5"), vec![1.0, 0.5, 0.5]);
+        assert_eq!(parse_pattern("2,2,1,1"), vec![2.0, 2.0, 1.0, 1.0]);
+        assert!(parse_pattern("los").is_empty());
     }
 
     #[test]

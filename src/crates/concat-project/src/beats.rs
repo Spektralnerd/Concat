@@ -55,7 +55,8 @@ pub fn clip_cuts(clip: &Clip, media: &MediaItem) -> Vec<f64> {
     let Some(marks) = media.cuts.as_ref().filter(|marks| !marks.hidden) else {
         return Vec::new();
     };
-    if clip.kind != ClipKind::Video {
+    // Fork: a song's cuts too - the beat grid made cuts for the scenes.
+    if !matches!(clip.kind, ClipKind::Video | ClipKind::Audio) {
         return Vec::new();
     }
     marks
@@ -334,6 +335,56 @@ pub fn timeline_of(clip: &Clip, source: f64) -> Option<f64> {
 /// media's sound, when the media has one and the clip plays its sound. A
 /// picture clip whose sound was taken off to a sound clip has none; the
 /// sound clip has them.
+/// Fork: cuts on a song's grid for scenes to be laid between - the
+/// pattern's steps, in beats, taken in turn (`[2.0]` a cut every two beats,
+/// `[2.0, 2.0, 1.0, 1.0]` two long and two short, `[1.0, 0.5, 0.5]` with
+/// half beats), from the first bar's start at or after `from` up to `to`,
+/// in seconds into the file, the grid's offset taken. A step that lands
+/// between two beats lands where it would at their pace.
+pub fn beat_cuts(grid: &BeatGrid, pattern: &[f64], from: f64, to: f64) -> Vec<f64> {
+    let beats = &grid.beats;
+    let steps: Vec<f64> = pattern
+        .iter()
+        .copied()
+        .filter(|step| step.is_finite() && *step >= 0.125)
+        .collect();
+    if beats.len() < 2 || steps.is_empty() {
+        return Vec::new();
+    }
+    let per_bar = i64::from(grid.per_bar.max(1));
+    let Some(start) = (0..beats.len()).find(|&index| {
+        (index as i64 - grid.first).rem_euclid(per_bar) == 0 && beats[index] + grid.offset >= from - 1e-6
+    }) else {
+        return Vec::new();
+    };
+    let last = beats.len() - 1;
+    let at = |position: f64| -> Option<f64> {
+        let index = position.floor() as usize;
+        let within = position - index as f64;
+        if index > last || (index == last && within > 1e-9) {
+            return None;
+        }
+        let time = if index == last {
+            beats[last]
+        } else {
+            beats[index] + within * (beats[index + 1] - beats[index])
+        };
+        Some(time + grid.offset)
+    };
+    let mut cuts = Vec::new();
+    let mut position = start as f64;
+    let mut turn = 0;
+    while let Some(time) = at(position) {
+        if time > to + 1e-6 || cuts.len() > 100_000 {
+            break;
+        }
+        cuts.push(time);
+        position += steps[turn % steps.len()];
+        turn += 1;
+    }
+    cuts
+}
+
 pub fn clip_beats(clip: &Clip, media: &MediaItem) -> Vec<(f64, BeatMark)> {
     let Some(grid) = media.beats.as_ref() else {
         return Vec::new();
@@ -355,6 +406,20 @@ pub fn clip_beats(clip: &Clip, media: &MediaItem) -> Vec<(f64, BeatMark)> {
 mod tests {
     use super::*;
     use crate::model::MediaKind;
+
+    #[test]
+    fn beat_cuts_walk_the_pattern_from_a_bar() {
+        let mut g = grid(17);
+        g.beats = (0..17).map(|i| i as f64 * 0.5).collect();
+        g.per_bar = 4;
+        g.first = 1;
+        g.offset = 0.0;
+        // Bars start at beats 1, 5, 9, 13; from 0.6 s the first is beat 5.
+        assert_eq!(beat_cuts(&g, &[2.0], 0.6, 8.0), vec![2.5, 3.5, 4.5, 5.5, 6.5, 7.5]);
+        assert_eq!(beat_cuts(&g, &[2.0, 1.0, 1.0], 0.0, 3.0), vec![0.5, 1.5, 2.0, 2.5]);
+        assert_eq!(beat_cuts(&g, &[1.0, 0.5, 0.5], 2.4, 4.0), vec![2.5, 3.0, 3.25, 3.5, 4.0]);
+        assert!(beat_cuts(&g, &[], 0.0, 8.0).is_empty());
+    }
 
     fn grid(beats: usize) -> BeatGrid {
         let mut accents = vec![0.0; beats];
@@ -513,14 +578,15 @@ mod tests {
         // From 2 s into the edit at twice its speed: 3 and 5 s of it
         // fall a half and one and a half seconds in; 9 s is past its end.
         assert_eq!(clip_cuts(&picture, &media), vec![10.5, 11.5]);
-        // Kept off the lanes, they are nowhere; a sound clip has none.
+        // Fork: a sound clip plays its file's cuts too - a song's beats
+        // made cuts. Kept off the lanes, they are nowhere.
+        assert_eq!(clip_cuts(&clip(10.0, 2.0, 3.0, 2.0), &media), vec![10.5, 11.5]);
         let mut hidden = media.clone();
         hidden.cuts = Some(CutMarks {
             hidden: true,
             ..tidy
         });
         assert!(clip_cuts(&picture, &hidden).is_empty());
-        assert!(clip_cuts(&clip(10.0, 2.0, 3.0, 2.0), &media).is_empty());
     }
 
     #[test]

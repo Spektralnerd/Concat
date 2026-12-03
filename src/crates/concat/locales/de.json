@@ -1313,5 +1313,13 @@
   "beatfx.pickClips": "Wähle die Bild-Clips, auf die der Effekt soll.",
   "beatfx.noBeats": "Noch keine Beats gefunden – öffne beim Musik-Clip „Beats“ und lass sie erkennen.",
   "beatfx.noneInside": "In den gewählten Clips liegt kein Beat dieser Art.",
-  "beatfx.added": "Auf {0} Beats gelegt."
+  "beatfx.added": "Auf {0} Beats gelegt.",
+  "beatcut.pattern": "Beat-Schnitt",
+  "beatcut.help": "Schnitte auf die Beats des Songs, in deren Lücken das Szenen-Blatt Szenen legt: alle so viele Beats ein Schnitt, die Schritte der Reihe nach – „2“ alle zwei Beats, „2 2 1 1“ zwei lange und zwei kurze, „1 0,5 0,5“ mit halben Beats. Ab dem ersten Takt des Clips. Dann die Szenen öffnen, Szenen wählen und in die Lücken legen; steht der Abspielkopf in einer Lücke, füllt eine Szene genau diese.",
+  "beatcut.make": "Schnitte setzen",
+  "beatcut.pickSong": "Wähle den Musik-Clip, dessen Beats zu Schnitten werden sollen.",
+  "beatcut.badPattern": "Das Muster braucht Schritte in Beats, etwa 2 oder 2 2 1 1.",
+  "beatcut.tooFew": "Dieses Muster ergibt im Clip keine Schnitte.",
+  "beatcut.done": "{0} Schnitte auf den Beats – jetzt im Szenen-Blatt Szenen hineinlegen.",
+  "scenes.onlyStars": "Nur Favoriten"
 }

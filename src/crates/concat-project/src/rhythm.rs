@@ -99,7 +99,9 @@ pub fn rhythm(project: &Project, playhead: f64, tolerance: f64) -> Option<Rhythm
         .iter()
         .map(|clip| clip.as_ref())
         .filter(|clip| {
-            clip.kind == ClipKind::Video
+            // Fork: a song cut on its beats is an edit to lay scenes into
+            // as well as an edit's picture is.
+            matches!(clip.kind, ClipKind::Video | ClipKind::Audio)
                 && project
                     .media_by_id(&clip.media_id)
                     .and_then(|media| media.cuts.as_ref())

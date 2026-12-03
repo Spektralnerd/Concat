@@ -1129,6 +1129,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_scenes_sound_set(on_window!(|state, on: bool| {
         state.scenes_sound_set(on);
     }));
+    editor.on_scenes_star(on_window!(|state, index: i32| {
+        state.scenes_star(index);
+    }));
+    editor.on_scenes_only_stars_set(on_window!(|state, on: bool| {
+        state.scenes_only_stars_set(on);
+    }));
+    editor.on_beats_to_cuts(on_window!(|state, pattern: SharedString| {
+        state.beats_to_cuts(&pattern);
+    }));
     editor.on_cuts_remove_here(on_window!(|state| {
         state.cuts_remove_here();
     }));
