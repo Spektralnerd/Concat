@@ -1166,6 +1166,25 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_cuts_clear(on_window!(|state| {
         state.cuts_clear();
     }));
+    // Fork: a cut's people shown first, and effects on the beats.
+    editor.on_reveal_add(on_window!(|state, frames: i32, stops: f32, white: f32| {
+        state.reveal_add(frames, stops, white);
+    }));
+    editor.on_reveal_apply_all(on_window!(|state, stops: f32, white: f32| {
+        state.reveal_apply_all(stops, white);
+    }));
+    editor.on_reveal_select_all(on_window!(|state| {
+        state.reveal_select_all();
+    }));
+    editor.on_reveal_remove(on_window!(|state| {
+        state.reveal_remove();
+    }));
+    editor.on_beatfx_add(on_window!(|state, kind: SharedString, every: SharedString, strength: f32, decay: i32| {
+        state.beatfx_add(&kind, &every, strength, decay);
+    }));
+    editor.on_beatfx_clear(on_window!(|state| {
+        state.beatfx_clear();
+    }));
     editor.on_scenes_add(on_window!(|state, at_end: bool| {
         state.scenes_add(at_end);
     }));

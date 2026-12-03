@@ -5,7 +5,7 @@
 // start of the clip or layer - put it where the first beat falls. Each
 // beat is knocked its own way; a hit lasts its share of the beat.
 
-struct Params { bpm: f32, amount: f32, length: f32, punch: f32, blur: f32 }
+struct Params { bpm: f32, amount: f32, length: f32, punch: f32, blur: f32, phase: f32 }
 
 // A point folded back into the picture, as a mirror at each edge would.
 fn fold(uv: vec2<f32>) -> vec2<f32> {
@@ -42,7 +42,7 @@ fn wobble(t: f32, seed: f32) -> f32 {
 
 fn camera(uv: vec2<f32>, shutter: f32) -> vec2<f32> {
     let beat = 60.0 / clamp(params.bpm, 40.0, 240.0);
-    let t = max(frame.clip_time + shutter, 0.0);
+    let t = max(frame.clip_time + shutter + clamp(params.phase, 0.0, 2.0), 0.0);
     let n = floor(t / beat);
     let since = t - n * beat;
     let length = beat * clamp(params.length, 10.0, 100.0) / 100.0;

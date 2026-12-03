@@ -598,7 +598,7 @@ impl Studio {
     /// One frame of the active timeline, in seconds - the same tolerance
     /// `concat-export`'s own adjacency test uses, so a clip this call finds
     /// adjacent is one the exporter will too.
-    fn frame_seconds(&self) -> f64 {
+    pub(super) fn frame_seconds(&self) -> f64 {
         let video = &self.timeline().video;
         video.rate_den as f64 / video.rate_num.max(1) as f64
     }

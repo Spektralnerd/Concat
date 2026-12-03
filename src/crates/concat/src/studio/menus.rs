@@ -636,7 +636,7 @@ impl Studio {
     /// folds the commands into one undo step with whatever else names it;
     /// `None` leaves them steps of their own. A refused add or shaping
     /// shows the editor's reason, leaves no clip behind and says `None`.
-    fn place_copy(
+    pub(super) fn place_copy(
         &mut self,
         source: &Clip,
         track_id: &str,

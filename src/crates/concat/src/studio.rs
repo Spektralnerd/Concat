@@ -45,6 +45,7 @@ use concat_project::model::{
 use concat_project::{Command, PlayheadSide};
 
 mod backdrop;
+mod beatfx;
 mod beats;
 mod consolidate;
 mod cuts;

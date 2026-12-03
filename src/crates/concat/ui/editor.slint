@@ -456,6 +456,21 @@ export global Editor {
     callback cuts-cancel();
     callback cuts-set-hidden(hidden: bool);
     callback cuts-clear();
+    /// Fork: the selected shot's people shown first before its cut - so
+    /// many frames ahead, over-exposed by so many stops after a frame of
+    /// white this strong (0 to 1); every Freisteller of the timeline set
+    /// to those strengths; all of them selected; the selected shot's taken
+    /// away.
+    callback reveal-add(frames: int, stops: float, white: float);
+    callback reveal-apply-all(stops: float, white: float);
+    callback reveal-select-all();
+    callback reveal-remove();
+    /// Fork: a beat effect - "flash", "exposure", "strobe", "zoom" or
+    /// "shake" - on the beats `every` names ("beat", "bar", "other",
+    /// "half") within the selected clips, `strength` 0 to 100, fading over
+    /// `decay` frames; and the beat effects taken off them again.
+    callback beatfx-add(kind: string, every: string, strength: float, decay: int);
+    callback beatfx-clear();
     callback clip-enhance-set(on: bool);
     /// The Enhance section's settings and its preview; see EnhancePanel.
     /// `scale` is times larger, zero for Auto.

@@ -7,7 +7,7 @@ kind = "effect"
 category = "Shake"
 order = 6
 intensity = "amount"
-description = "A hit on every beat at the tempo you set, each knocked a different way, from the moment the clip or layer starts."
+description = "A hit on every beat at the tempo you set, each knocked a different way, from the moment the clip or layer starts - moved later by Phase, so the hits can sit on the song's own beats."
 
 [[param]]
 key = "bpm"
@@ -53,6 +53,15 @@ min = 0
 max = 100
 step = 1
 default = 50
+
+[[param]]
+key = "phase"
+label = "Phase"
+unit = "s"
+min = 0
+max = 2
+step = 0.01
+default = 0
 
 [wgsl]
 entry = "effect.wgsl"

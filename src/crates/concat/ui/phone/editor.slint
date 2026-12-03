@@ -27,6 +27,7 @@ import { PhoneSheet } from "sheet.slint";
 import { PhoneCanvas } from "canvas.slint";
 import { Sounds, SoundList, VoiceList } from "../workspace/audio-page.slint";
 import { NumberField } from "../primitives/number-field.slint";
+import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { Progress } from "../primitives/modal.slint";
 import { Focus } from "../util.slint";
 
@@ -1525,6 +1526,20 @@ export component PhoneEditor inherits Rectangle {
                 current: root.sheet == "transitions";
                 clicked => { root.show("transitions", true); }
             }
+            // Fork: the shot's people shown first, before its cut.
+            if root.is-video: ToolItem {
+                glyph: Glyph.wand;
+                label: I18n.t("reveal.title");
+                current: root.sheet == "clip-reveal";
+                clicked => { root.show("clip-reveal", true); }
+            }
+            // Fork: flashes, strobes, punches and shakes on the beats.
+            if root.is-picture: ToolItem {
+                glyph: Glyph.meter;
+                label: I18n.t("beatfx.title");
+                current: root.sheet == "clip-beatfx";
+                clicked => { root.show("clip-beatfx", true); }
+            }
             ToolItem {
                 glyph: Glyph.copy;
                 label: I18n.t("phone.duplicate");
@@ -2117,6 +2132,167 @@ export component PhoneEditor inherits Rectangle {
         if root.sheet == "clip-beats": BeatPanel {
             selected: Editor.selected-clip;
             first: true;
+        }
+
+        // ── Fork: Freisteller - the shot's people shown first ──
+        if root.sheet == "clip-reveal": VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+
+            SheetNote {
+                text: I18n.t("reveal.what");
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                        text: I18n.t("reveal.frames");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                reveal-frames := NumberField {
+                    width: 76px;
+                    height: 40px;
+                    value: 5;
+                    minimum: 1;
+                    maximum: 96;
+                    step: 1;
+                    precision: 0;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                        text: I18n.t("reveal.stops");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                reveal-stops := NumberField {
+                    width: 76px;
+                    height: 40px;
+                    value: 3.5;
+                    minimum: 0;
+                    maximum: 4;
+                    step: 0.5;
+                    precision: 1;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                        text: I18n.t("reveal.whiteLabel");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                reveal-white := NumberField {
+                    width: 76px;
+                    height: 40px;
+                    value: 100;
+                    minimum: 0;
+                    maximum: 100;
+                    step: 5;
+                    precision: 0;
+                    unit: "%";
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            SheetButton {
+                glyph: Glyph.wand;
+                primary: true;
+                label: I18n.t("reveal.add");
+                clicked => {
+                    Editor.reveal-add(Math.round(reveal-frames.current), reveal-stops.current, reveal-white.current / 100);
+                    Focus.release();
+                }
+            }
+            SheetButton {
+                glyph: Glyph.sliders;
+                label: I18n.t("reveal.applyAll");
+                clicked => {
+                    Editor.reveal-apply-all(reveal-stops.current, reveal-white.current / 100);
+                    Focus.release();
+                }
+            }
+            SheetButton {
+                glyph: Glyph.check;
+                label: I18n.t("reveal.selectAll");
+                clicked => { Editor.reveal-select-all(); }
+            }
+            SheetButton {
+                glyph: Glyph.trash;
+                label: I18n.t("reveal.remove");
+                clicked => { Editor.reveal-remove(); }
+            }
+        }
+
+        // ── Fork: effects on the song's beats ──
+        if root.sheet == "clip-beatfx": beatfx := VerticalLayout {
+            padding: 12px;
+            spacing: 12px;
+            property <[string]> kinds: ["flash", "exposure", "strobe", "zoom", "shake"];
+            property <[string]> everies: ["beat", "bar", "other", "half"];
+
+            SheetNote {
+                text: I18n.t("beatfx.what");
+            }
+            beatfx-kind := SegmentedControl {
+                options: [I18n.t("beatfx.flash"), I18n.t("beatfx.exposure"), I18n.t("beatfx.strobe"), I18n.t("beatfx.zoom"), I18n.t("beatfx.shake")];
+                current: 0;
+            }
+            beatfx-every := SegmentedControl {
+                options: [I18n.t("beatfx.everyBeat"), I18n.t("beatfx.everyBar"), I18n.t("beatfx.everyOther"), I18n.t("beatfx.everyHalf")];
+                current: 0;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                        text: I18n.t("beatfx.strength");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                beatfx-strength := NumberField {
+                    width: 76px;
+                    height: 40px;
+                    value: 70;
+                    minimum: 0;
+                    maximum: 100;
+                    step: 5;
+                    precision: 0;
+                    unit: "%";
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                        text: I18n.t("beatfx.decay");
+                        color: Theme.fg;
+                        font-size: Theme.fs;
+                        vertical-alignment: center;
+                    }
+                beatfx-decay := NumberField {
+                    width: 76px;
+                    height: 40px;
+                    value: 3;
+                    minimum: 1;
+                    maximum: 48;
+                    step: 1;
+                    precision: 0;
+                }
+            }
+            SheetButton {
+                glyph: Glyph.meter;
+                primary: true;
+                label: I18n.t("beatfx.add");
+                clicked => {
+                    Editor.beatfx-add(beatfx.kinds[beatfx-kind.current], beatfx.everies[beatfx-every.current],
+                        beatfx-strength.current, Math.round(beatfx-decay.current));
+                    Focus.release();
+                }
+            }
+            SheetButton {
+                glyph: Glyph.trash;
+                label: I18n.t("beatfx.clear");
+                clicked => { Editor.beatfx-clear(); }
+            }
         }
 
         // ── Fork: an edit's cuts, the lines another film is cut to ──
