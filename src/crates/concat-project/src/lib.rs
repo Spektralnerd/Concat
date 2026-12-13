@@ -31,6 +31,7 @@ pub mod editor;
 pub mod model;
 pub mod placement;
 pub mod reframe;
+pub mod reveal;
 pub mod rhythm;
 pub mod runs;
 #[cfg(test)]

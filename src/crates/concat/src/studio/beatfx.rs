@@ -141,23 +141,13 @@ pub(super) enum RevealPart {
 }
 
 pub(super) fn reveal_part(clip: &Clip) -> Option<RevealPart> {
-    if clip.kind != model::ClipKind::Video || clip.cutout.is_none() {
-        return None;
+    // One reading for the panel and for the editor, which keeps a
+    // Freisteller on its shot when the shot's picture moves; see
+    // `concat_project::reveal`.
+    match concat_project::reveal::part_of(clip)? {
+        concat_project::reveal::Part::Figure => Some(RevealPart::Figure),
+        concat_project::reveal::Part::White => Some(RevealPart::White),
     }
-    let white = clip.video_effects.iter().any(|link| {
-        link.id == ADJUST
-            && ["red", "green", "blue"].iter().all(|channel| {
-                link.params.get(&format!("{channel}.0.y")) == Some(&1.0)
-                    && link.params.get(&format!("{channel}.1.y")) == Some(&1.0)
-            })
-    });
-    if white {
-        return Some(RevealPart::White);
-    }
-    clip.video_effects
-        .iter()
-        .any(|link| link.id == EXPOSURE && link.is_keyed("stops"))
-        .then_some(RevealPart::Figure)
 }
 
 /// A property's value at a clip's first frame: its first key when keyed,
@@ -729,30 +719,13 @@ impl Studio {
         let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id).cloned()) else {
             return;
         };
-        let frame = self.frame_seconds();
-        let clips = &self.timeline().clips;
-        // The people that end where the clip starts, of the same footage,
-        // and the white frames that start with them.
-        let figures: Vec<&Clip> = clips
-            .iter()
-            .map(|other| other.as_ref())
-            .filter(|other| {
-                reveal_part(other) == Some(RevealPart::Figure)
-                    && other.media_id == clip.media_id
-                    && (clip.start - (other.start + other.duration)).abs() < frame / 2.0
-            })
+        // The people that end where the clip starts, of the same footage -
+        // through a smooth or enhanced copy, each its own file - and the
+        // white frames that start with them.
+        let ids: Vec<String> = concat_project::reveal::parts_of(self.timeline(), &clip)
+            .into_iter()
+            .map(|part| part.id.clone())
             .collect();
-        let mut ids: Vec<String> = figures.iter().map(|figure| figure.id.clone()).collect();
-        ids.extend(
-            clips
-                .iter()
-                .filter(|other| {
-                    reveal_part(other) == Some(RevealPart::White)
-                        && other.media_id == clip.media_id
-                        && figures.iter().any(|figure| (figure.start - other.start).abs() < frame / 2.0)
-                })
-                .map(|other| other.id.clone()),
-        );
         if ids.is_empty() {
             self.notify(&t("reveal.noneHere"), true);
             return;

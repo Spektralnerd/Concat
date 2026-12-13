@@ -662,6 +662,7 @@ pub(super) fn apply(
                 return Ok(Outcome::default());
             };
             let clip = timeline.clip_at_mut(index);
+            let was = clip.source_start;
             let link = if enhanced {
                 // The original is the one Enhance started from, kept through
                 // a second run on a clip already showing a copy.
@@ -689,6 +690,7 @@ pub(super) fn apply(
             if !applied {
                 return Ok(Outcome::default());
             }
+            carry_pick(clip, was);
             Ok(Outcome {
                 created_id: Some(media_id),
                 applied: true,
@@ -704,6 +706,7 @@ pub(super) fn apply(
                 return Ok(Outcome::default());
             };
             let clip = timeline.clip_at_mut(index);
+            let was = clip.source_start;
             // A smooth copy is of whichever of the two the clip showed: back
             // to that first, and the smooth slow motion ends, since the
             // media it was made from is going.
@@ -724,6 +727,7 @@ pub(super) fn apply(
                 | assign(&mut clip.source_start, start)
                 | assign(&mut clip.enhanced, Some(Enhanced { on, ..link }))
                 | unsmoothed;
+            carry_pick(clip, was);
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -747,6 +751,7 @@ pub(super) fn apply(
                 return Ok(Outcome::default());
             };
             let clip = timeline.clip_at_mut(index);
+            let was = clip.source_start;
             // The original is the one the first copy was made from, kept
             // through a second run on a clip already showing a copy.
             let original = clip
@@ -768,6 +773,7 @@ pub(super) fn apply(
             if !applied {
                 return Ok(Outcome::default());
             }
+            carry_pick(clip, was);
             Ok(Outcome {
                 created_id: Some(media_id),
                 applied: true,
@@ -783,6 +789,7 @@ pub(super) fn apply(
                 return Ok(Outcome::default());
             };
             let clip = timeline.clip_at_mut(index);
+            let was = clip.source_start;
             let media = if on {
                 link.copy.clone()
             } else {
@@ -798,6 +805,7 @@ pub(super) fn apply(
             let applied = assign(&mut clip.media_id, media)
                 | assign(&mut clip.source_start, start)
                 | assign(&mut clip.smooth, Some(Smooth { on, ..link }));
+            carry_pick(clip, was);
             Ok(Outcome {
                 created_id: None,
                 applied,
@@ -1547,6 +1555,20 @@ fn bin_entry(project: &mut Project, mint: &mut IdMint, item: NewMedia) -> String
         extra: Default::default(),
     });
     id
+}
+
+/// A follow's pick is a moment of the clip's own media, as its in-point
+/// is: when the clip moves to another copy of its footage - smooth or
+/// enhanced, on or off - and its in-point moves from `was` into the new
+/// media's seconds, the pick moves as far, so it still names the frame it
+/// was made on.
+fn carry_pick(clip: &mut Clip, was: f64) {
+    let shift = clip.source_start - was;
+    if shift != 0.0
+        && let Some(follow) = clip.follow.as_mut()
+    {
+        follow.at = (follow.at + shift).max(0.0);
+    }
 }
 
 /// Ends a clip's smooth slow motion: the clip back on the media the copy

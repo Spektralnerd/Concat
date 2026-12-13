@@ -197,6 +197,9 @@ impl Editor {
         if !outcome.applied {
             return Ok(outcome);
         }
+        // A shot whose picture moved takes its Freisteller along, in this
+        // same step; see `reveal`.
+        crate::reveal::hand_on(&before, &mut self.project);
         self.tidy_touched(&before);
         self.follow_first_hdr(&before);
         let continues = match (gesture, self.undo.back()) {
