@@ -721,6 +721,99 @@ impl Stabilize {
     }
 }
 
+/// A clip kept on a subject - a head, picked on the monitor with a tap -
+/// the way an editor's track-and-lock keeps a face where it was while the
+/// shot moves around it.
+///
+/// The subject's path is measured once by the host's analysis and cached in
+/// the project folder beside the stabilizer's movement; the picture's place
+/// is worked out from it and these settings whenever the timeline is built,
+/// so a slider never measures again. While a clip follows, its position is
+/// the follow's: its own position and keys are kept for when it stops.
+/// Off is no `Follow` at all.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Follow {
+    /// The source second the subject was picked at.
+    pub at: f64,
+    /// The subject's middle there, as a fraction of the picture: `0` its
+    /// left edge, `1` its right.
+    pub x: f64,
+    /// `0` the top, `1` the bottom.
+    pub y: f64,
+    /// The box followed around it, its side a fraction of the picture's
+    /// height: a head's size, about.
+    pub size: f64,
+    /// How calmly the picture follows, `0..=1`: none keeps the subject
+    /// exactly where it is, locked; more lets it drift and catches up
+    /// softly.
+    pub smoothness: f64,
+    /// How much larger the picture is drawn while it follows,
+    /// `1..=MAX_FOLLOW_ZOOM`: room for it to move where it would otherwise
+    /// show its edge. Times the clip's own scale.
+    pub zoom: f64,
+    /// Bring the subject to the middle of the frame rather than keep it
+    /// where it was when it was picked.
+    #[serde(skip_serializing_if = "is_false")]
+    pub centre: bool,
+}
+
+/// The box a follow starts with: about a head in a medium shot.
+pub const DEFAULT_FOLLOW_SIZE: f64 = 0.18;
+/// The smallest box a follow may have.
+pub const MIN_FOLLOW_SIZE: f64 = 0.04;
+/// The largest.
+pub const MAX_FOLLOW_SIZE: f64 = 0.8;
+/// The smoothness a follow starts with: close to locked.
+pub const DEFAULT_FOLLOW_SMOOTHNESS: f64 = 0.15;
+/// The zoom a follow starts with: a tenth larger, room to move up and down.
+pub const DEFAULT_FOLLOW_ZOOM: f64 = 1.1;
+/// The most a follow may zoom.
+pub const MAX_FOLLOW_ZOOM: f64 = 3.0;
+
+impl Default for Follow {
+    fn default() -> Self {
+        Follow {
+            at: 0.0,
+            x: 0.5,
+            y: 0.4,
+            size: DEFAULT_FOLLOW_SIZE,
+            smoothness: DEFAULT_FOLLOW_SMOOTHNESS,
+            zoom: DEFAULT_FOLLOW_ZOOM,
+            centre: false,
+        }
+    }
+}
+
+impl Follow {
+    /// Every number held to its range, a number that is not one to its
+    /// default.
+    pub fn tidy(self) -> Follow {
+        let held = |value: f64, low: f64, high: f64, default: f64| {
+            if value.is_finite() {
+                value.clamp(low, high)
+            } else {
+                default
+            }
+        };
+        Follow {
+            at: held(self.at, 0.0, f64::MAX, 0.0),
+            x: held(self.x, 0.0, 1.0, 0.5),
+            y: held(self.y, 0.0, 1.0, 0.4),
+            size: held(
+                self.size,
+                MIN_FOLLOW_SIZE,
+                MAX_FOLLOW_SIZE,
+                DEFAULT_FOLLOW_SIZE,
+            ),
+            smoothness: held(self.smoothness, 0.0, 1.0, DEFAULT_FOLLOW_SMOOTHNESS),
+            zoom: held(self.zoom, 1.0, MAX_FOLLOW_ZOOM, DEFAULT_FOLLOW_ZOOM),
+            centre: self.centre,
+        }
+    }
+}
+
 /// A crop: what is taken off each edge, as fractions of the source.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -2836,6 +2929,10 @@ pub struct Clip {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "wire::maybe")]
     pub stabilize: Option<Stabilize>,
+    /// Kept on a subject - a head - that moves; see [`Follow`]. None is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "wire::maybe")]
+    pub follow: Option<Follow>,
     /// The voice in the clip's sound set apart from everything else, each
     /// at a level of its own; see [`VoiceMix`]. None plays it as recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2989,6 +3086,7 @@ impl Clip {
             masks: Vec::new(),
             motion: None,
             stabilize: None,
+            follow: None,
             voice: None,
             filters: Vec::new(),
             video_effects: Vec::new(),
@@ -3050,6 +3148,7 @@ impl Clip {
         self.cutout = self.cutout.take().map(Cutout::tidy);
         self.masks = Mask::tidy_all(std::mem::take(&mut self.masks));
         self.stabilize = self.stabilize.take().map(Stabilize::tidy);
+        self.follow = self.follow.take().map(Follow::tidy);
         if let Some(transition) = self.transition_in.as_mut() {
             transition.duration = finite(transition.duration, 1.0).max(MIN_TRANSITION);
             // A knob that is not a number would save as null and make the

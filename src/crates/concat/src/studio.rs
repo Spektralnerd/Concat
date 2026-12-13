@@ -77,9 +77,9 @@ mod scenes;
 mod slip;
 mod smooth;
 mod speech;
-mod stacks;
 #[cfg(test)]
 mod speed_curve_tests;
+mod stacks;
 mod stage;
 mod text;
 mod toast;
@@ -1301,6 +1301,15 @@ pub struct Studio {
     /// The stabilization analyses running, by media id, and how far each
     /// has got. One at a time, like the masks.
     stabilize_jobs: HashMap<String, f32>,
+    /// The follow analyses running, by clip id, and how far each has got.
+    /// One at a time, like the stabilizer's.
+    follow_jobs: HashMap<String, f32>,
+    /// Clips whose follow was picked anew, so a measurement the app died
+    /// in last time is tried again rather than skipped.
+    follow_retry: HashSet<String>,
+    /// The clip whose subject the next press on the monitor picks, while
+    /// the follow's pick is armed.
+    follow_picking: Option<String>,
     /// The beat detections running, by media id, and how far each has
     /// got; and each one's stop. See `beats`.
     beat_jobs: HashMap<String, f32>,
@@ -2036,6 +2045,10 @@ fn command_kind(command: &Command) -> &'static str {
             stabilize: Some(_), ..
         } => "Stabilize",
         Command::SetClipStabilize { .. } => "Stabilize off",
+        Command::SetClipFollow {
+            follow: Some(_), ..
+        } => "Follow",
+        Command::SetClipFollow { .. } => "Follow off",
         Command::SetClipVoice { voice: Some(_), .. } => "Voice isolation",
         Command::SetClipVoice { .. } => "Voice isolation off",
         Command::AddCutoutStroke { .. } => "Smart brush stroke",
@@ -2299,6 +2312,12 @@ fn clip_edit_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> 
         commands.push(Command::SetClipStabilize {
             clip_id: id.to_owned(),
             stabilize: after.stabilize,
+        });
+    }
+    if after.follow != before.follow {
+        commands.push(Command::SetClipFollow {
+            clip_id: id.to_owned(),
+            follow: after.follow,
         });
     }
     // Without this the inspector's Voice isolation wrote the echo and the
@@ -3289,6 +3308,9 @@ impl Studio {
             picking: None,
             cutout_jobs: HashMap::new(),
             stabilize_jobs: HashMap::new(),
+            follow_jobs: HashMap::new(),
+            follow_retry: HashSet::new(),
+            follow_picking: None,
             beat_jobs: HashMap::new(),
             beat_cancels: HashMap::new(),
             beat_merges: HashMap::new(),

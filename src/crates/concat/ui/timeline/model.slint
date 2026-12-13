@@ -201,6 +201,11 @@ export enum ClipField {
     /// stabilization: on (1) or off (0), how smooth, the most it may zoom,
     /// and tripod (1) or following the camera's move (0)
     stabilize, stabilize-smoothness, stabilize-max-zoom, stabilize-tripod,
+    /// following a subject: on (1, which arms the pick on the monitor) or
+    /// off (0); the pick armed (1) or put away (0); how calmly it follows,
+    /// how much larger the picture is drawn, the box's size, and the
+    /// subject brought to the middle (1) or kept where it was picked (0)
+    follow, follow-pick, follow-smoothness, follow-zoom, follow-size, follow-centre,
     /// voice isolation: off (0), the voice alone (1) or the voice taken
     /// out (2); and the voice's and the rest's gains, 0 to 2
     voice-mode, voice-level, background-level,
@@ -520,6 +525,16 @@ export struct SelectedClipData {
     stabilize-progress: float,
     stabilize-zoom: float,
     stabilize-needed: float,
+    /// following a subject: on; the pick armed for this clip; its path
+    /// measured; how far the measurement is (-1 none running); its knobs
+    follow: bool,
+    follow-picking: bool,
+    follow-ready: bool,
+    follow-progress: float,
+    follow-smoothness: float,
+    follow-zoom: float,
+    follow-size: float,
+    follow-centre: bool,
 
     // Voice isolation: off (0), the voice alone (1), the voice taken out
     // (2), or levels of one's own (3); the voice's and the rest's gains;

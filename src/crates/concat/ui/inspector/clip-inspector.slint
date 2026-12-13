@@ -1572,6 +1572,9 @@ export component VideoPanel inherits VerticalLayout {
     property <float> mask-opacity;
     property <float> smoothness;
     property <float> max-zoom;
+    property <float> follow-smoothness;
+    property <float> follow-zoom;
+    property <float> follow-size;
     /// The current mask's shape, as the picker orders them: -1 for none.
     property <int> mask: root.selected.mask;
     property <[Glyph]> mask-glyphs: [
@@ -1602,6 +1605,9 @@ export component VideoPanel inherits VerticalLayout {
         root.feather = root.selected.cutout-feather;
         root.smoothness = root.selected.stabilize-smoothness;
         root.max-zoom = root.selected.stabilize-max-zoom;
+        root.follow-smoothness = root.selected.follow-smoothness;
+        root.follow-zoom = root.selected.follow-zoom;
+        root.follow-size = root.selected.follow-size;
         root.mask-x = root.selected.mask-x;
         root.mask-y = root.selected.mask-y;
         root.mask-width = root.selected.mask-width;
@@ -1898,6 +1904,104 @@ export component VideoPanel inherits VerticalLayout {
                         "\{Math.round(root.selected.stabilize-zoom * 100)}",
                         "\{Math.round(root.selected.stabilize-needed * 100)}")
                     : I18n.t1("clipInspector.stabilizeZoom", "\{Math.round(root.selected.stabilize-zoom * 100)}");
+            }
+        }
+    }
+
+    // A subject - a head - followed: picked with a tap on the monitor,
+    // its path measured once in the background, and the picture kept on it
+    // live, so the sliders answer at once. Footage only.
+    if root.selected.kind == ClipKind.video: Section {
+        follow := SectionHeader {
+            title: I18n.t("clipInspector.follow");
+            collapsible: true;
+            switchable: true;
+            on: root.selected.follow || root.selected.follow-picking;
+            switched(on) => {
+                root.set(ClipField.follow, on ? 1 : 0);
+                root.commit();
+            }
+            summary: root.selected.follow-picking ? I18n.t("clipInspector.followPicking")
+                : !root.selected.follow ? I18n.t("common.off")
+                : root.selected.follow-progress >= 0
+                    ? I18n.t1("clipInspector.followMeasuring", "\{Math.round(root.selected.follow-progress * 100)}")
+                : root.selected.follow-ready ? I18n.t("clipInspector.followOn")
+                : "";
+            HelpButton {
+                text: I18n.t("clipInspector.followHelp");
+            }
+        }
+
+        if follow.open: SectionBody {
+            if root.selected.follow-picking: Note {
+                text: I18n.t("clipInspector.followPick");
+            }
+            Row {
+                label: I18n.t("clipInspector.followTarget");
+                Button {
+                    label: root.selected.follow-picking ? I18n.t("common.cancel")
+                        : root.selected.follow ? I18n.t("clipInspector.followRepick")
+                        : I18n.t("clipInspector.followTap");
+                    glyph: Glyph.pointer;
+                    primary: root.selected.follow-picking;
+                    horizontal-stretch: 1;
+                    clicked => { root.set(ClipField.follow-pick, root.selected.follow-picking ? 0 : 1); }
+                }
+            }
+
+            Param {
+                label: I18n.t("clipInspector.smoothness");
+                value <=> root.follow-smoothness;
+                minimum: 0;
+                maximum: 1;
+                step: 0.01;
+                default-value: 0.15;
+                fmt: ParamFormat.fraction;
+                unit: "%";
+                unit-scale: 100;
+                changed(v) => { root.set(ClipField.follow-smoothness, v); root.commit(); }
+            }
+
+            Param {
+                label: I18n.t("clipInspector.followZoom");
+                value <=> root.follow-zoom;
+                minimum: 1;
+                maximum: 3;
+                step: 0.01;
+                default-value: 1.1;
+                fmt: ParamFormat.fraction;
+                unit: "%";
+                unit-scale: 100;
+                changed(v) => { root.set(ClipField.follow-zoom, v); root.commit(); }
+            }
+
+            Param {
+                label: I18n.t("clipInspector.followSize");
+                value <=> root.follow-size;
+                minimum: 0.04;
+                maximum: 0.8;
+                step: 0.01;
+                default-value: 0.18;
+                fmt: ParamFormat.fraction;
+                unit: "%";
+                unit-scale: 100;
+                changed(v) => { root.set(ClipField.follow-size, v); root.commit(); }
+            }
+
+            SwitchRow {
+                label: I18n.t("clipInspector.followCentre");
+                checked: root.selected.follow-centre;
+                toggled(on) => { root.set(ClipField.follow-centre, on ? 1 : 0); root.commit(); }
+            }
+
+            if root.selected.follow && root.selected.follow-progress >= 0: Row {
+                label: I18n.t("clipInspector.analysis");
+                Text {
+                    text: I18n.t1("clipInspector.followMeasuring", "\{Math.round(root.selected.follow-progress * 100)}");
+                    color: Theme.fg-muted;
+                    font-size: Theme.fs;
+                    vertical-alignment: center;
+                }
             }
         }
     }

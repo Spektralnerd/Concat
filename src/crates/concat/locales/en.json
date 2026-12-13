@@ -1393,5 +1393,19 @@
   "select.pickOne": "Select a clip first.",
   "select.selected": "{0} clips selected - effects, packages and settings now go on all of them.",
   "scenes.tag": "Tag",
-  "scenes.tagPlaceholder": "e.g. Explosion - a star gets this tag"
+  "scenes.tagPlaceholder": "e.g. Explosion - a star gets this tag",
+  "clipInspector.follow": "Follow head",
+  "clipInspector.followHelp": "Keeps the picture on a subject - a head - while the shot moves around it, the way a track-and-lock edit does. Turn it on, then tap the head on the monitor at the playhead. Its path is measured once in the background; until then the clip shows as it is. Smoothness lets the picture drift and catch up softly instead of locking, Zoom draws it larger for room to move, Box size is how much around the tap is followed, and Centre brings the subject to the middle of the frame.",
+  "clipInspector.followPick": "Tap the head to follow on the monitor.",
+  "clipInspector.followPicking": "Tap the head",
+  "clipInspector.followMeasuring": "Following {0}%",
+  "clipInspector.followOn": "Following",
+  "clipInspector.followTarget": "Subject",
+  "clipInspector.followTap": "Tap to pick",
+  "clipInspector.followRepick": "Pick again",
+  "clipInspector.followZoom": "Zoom",
+  "clipInspector.followSize": "Box size",
+  "clipInspector.followCentre": "Centre",
+  "studio.follow": "Follow head: {0}",
+  "studio.followSkipped": "Concat closed while following a clip's subject, so that follow is skipped and the project opens. Pick the subject again to try once more."
 }

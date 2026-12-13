@@ -148,6 +148,7 @@ const CROP: &[&str] = &["crop"];
 const CUTOUT: &[&str] = &["cutout"];
 const MOTION: &[&str] = &["motion"];
 const STABILIZE: &[&str] = &["stabilize"];
+const FOLLOW: &[&str] = &["follow"];
 const VOICE: &[&str] = &["voice"];
 const TRANSITION_IN: &[&str] = &["transitionIn"];
 const ENHANCED: &[&str] = &["enhanced"];
@@ -717,6 +718,7 @@ fn read_clip(
         (CUTOUT, clip.cutout.is_none()),
         (MOTION, clip.motion.is_none()),
         (STABILIZE, clip.stabilize.is_none()),
+        (FOLLOW, clip.follow.is_none()),
         (VOICE, clip.voice.is_none()),
         (TRANSITION_IN, clip.transition_in.is_none()),
         (ENHANCED, clip.enhanced.is_none()),

@@ -23,6 +23,7 @@
 mod ahead;
 pub mod chains;
 pub mod flatten;
+pub mod follow;
 mod frozen;
 mod resolve;
 #[cfg(test)]

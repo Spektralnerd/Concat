@@ -1,0 +1,44 @@
+format = 2
+
+[effect]
+id = "concat.lattice-wipe"
+name = "Lattice Wipe"
+kind = "transition"
+category = "Wipe"
+order = 152
+description = "The next shot shows through a lattice of diamonds that open one after another across the frame until they meet."
+
+[[param]]
+key = "cells"
+label = "Diamonds"
+type = "int"
+min = 2
+max = 24
+step = 1
+default = 8
+
+[[param]]
+key = "direction"
+label = "From"
+type = "enum"
+values = [0, 1, 2, 3, 4]
+labels = ["Right", "Left", "Bottom", "Top", "Centre"]
+default = 0
+min = 0
+max = 4
+
+[[param]]
+key = "softness"
+label = "Softness"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 10
+
+[transition]
+fallback = "cross-fade"
+entry = "effect.wgsl"
+
+[card]
+progress = 0.5

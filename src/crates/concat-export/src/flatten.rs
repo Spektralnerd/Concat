@@ -127,7 +127,7 @@ pub fn flatten_timeline_in(
                 | ModelClipKind::Shape
                 | ModelClipKind::Transition => return None,
             };
-            Some(ExportClip {
+            let mut out = ExportClip {
                 path: media.path.clone(),
                 audio_stream: clip.audio_stream,
                 color_range: media.color_range,
@@ -233,7 +233,13 @@ pub fn flatten_timeline_in(
                     _ => String::new(),
                 },
                 ..ExportClip::blank(kind, clip.start, clip.duration, index)
-            })
+            };
+            // A followed clip goes where its subject's measured path keeps
+            // it; see `follow`.
+            if let Some(dir) = project_dir {
+                crate::follow::apply(&mut out, clip, media, timeline, dir);
+            }
+            Some(out)
         })
         .collect()
 }

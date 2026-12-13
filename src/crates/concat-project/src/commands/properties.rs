@@ -210,6 +210,23 @@ pub(super) fn apply(
             })
         }
 
+        Command::SetClipFollow { clip_id, follow } => {
+            let timeline = project.active_mut();
+            let Some(clip) = timeline.clip_mut(&clip_id) else {
+                return Ok(Outcome::default());
+            };
+            // Only footage moves: a still, a title or a shape has nothing
+            // in it to follow.
+            if clip.kind != ClipKind::Video && follow.is_some() {
+                return Ok(Outcome::default());
+            }
+            let applied = assign(&mut clip.follow, follow.map(Follow::tidy));
+            Ok(Outcome {
+                created_id: None,
+                applied,
+            })
+        }
+
         Command::SetClipVoice { clip_id, voice } => {
             let timeline = project.active_mut();
             let Some(clip) = timeline.clip_mut(&clip_id) else {
@@ -485,6 +502,9 @@ pub(super) fn apply(
             matched.speed_curve = clip.speed_curve.clone();
             matched.detached_from = clip.detached_from.clone();
             matched.transition_in = clip.transition_in.clone();
+            // A follow's pick is a moment of this clip's own source: another
+            // clip's would point at something else.
+            matched.follow = clip.follow;
             // A title's words and a shape's figure are what it is, and only
             // a clip of the same kind can wear them.
             if matched.text.is_some() != clip.text.is_some() {

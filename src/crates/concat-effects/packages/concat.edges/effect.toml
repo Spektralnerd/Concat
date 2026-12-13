@@ -1,0 +1,42 @@
+format = 2
+
+[effect]
+id = "concat.edges"
+name = "Edges"
+kind = "effect"
+category = "Stylize"
+order = 153
+intensity = "mix"
+description = "Only the picture's outlines, glowing on black, in white or a colour: a flash of it on a hit, or a whole shot drawn in lines. Mix it with the picture as far as you like."
+
+[[param]]
+key = "strength"
+label = "Strength"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 60
+
+[[param]]
+key = "mix"
+label = "Mix"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 100
+
+[[param]]
+key = "colour"
+label = "Colour"
+type = "enum"
+values = [0, 1, 2, 3]
+labels = ["White", "Cyan", "Magenta", "Gold"]
+default = 0
+min = 0
+max = 3
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"

@@ -180,6 +180,205 @@ impl Studio {
         );
     }
 
+    // ── following ──
+    //
+    // A followed clip's subject is measured once per pick, by the host, and
+    // cached in the project folder; the picture's place is worked out from
+    // it whenever the timeline is built. The window's part is to arm the
+    // pick, take the press on the monitor that makes it, run one
+    // measurement at a time, and show the clip following when it lands.
+
+    /// Starts the measurement for the first followed clip whose subject is
+    /// not measured, unless one is running. Called after every change; the
+    /// finished job calls it again for whatever is next.
+    pub fn ensure_followers(&mut self) {
+        if !self.follow_jobs.is_empty() || self.host.followers.is_busy() {
+            return;
+        }
+        let Some(session) = self.session.as_ref() else {
+            return;
+        };
+        let project = std::path::PathBuf::from(session.path());
+        let mut next = None;
+        for request in concat_host::Followers::requests(self.project(), &project) {
+            if concat_host::Followers::measured(&request) {
+                continue;
+            }
+            if concat_host::Followers::tripped(&request) {
+                if self.follow_retry.remove(&request.clip_id) {
+                    concat_host::Followers::untrip(&request);
+                } else {
+                    // Skipped, and said once: starting it again by itself
+                    // would close the app on every open.
+                    if self
+                        .tripped_strokes
+                        .insert(concat_host::Followers::file(&request))
+                    {
+                        log::warn!(
+                            "follow: skipped a clip: Concat closed while measuring it last time, and would again"
+                        );
+                        self.notify(&t("studio.followSkipped"), true);
+                    }
+                    continue;
+                }
+            }
+            next = Some(request);
+            break;
+        }
+        let Some(request) = next else {
+            return;
+        };
+        let clip_id = request.clip_id.clone();
+        self.follow_jobs.insert(clip_id.clone(), 0.0);
+        let followers = Arc::clone(&self.host.followers);
+        let epoch = crate::host::project_epoch();
+        spawn_in_project(
+            move || {
+                let mut last = -1.0f32;
+                let reporting = clip_id.clone();
+                let result = followers.analyse(&request, &mut |fraction| {
+                    // Every percent, not every frame.
+                    if fraction - last >= 0.01 {
+                        last = fraction;
+                        let id = reporting.clone();
+                        on_ui_in_project(epoch, move |studio, _, _| {
+                            if let Some(held) = studio.follow_jobs.get_mut(&id) {
+                                *held = fraction;
+                            }
+                        });
+                    }
+                });
+                (clip_id, result)
+            },
+            |studio, _, _, (clip_id, result)| {
+                studio.follow_jobs.remove(&clip_id);
+                match result {
+                    Ok(_) => {
+                        // The kept plan was built before the path was
+                        // measured and would go on showing the clip still.
+                        studio.host.monitor.forget_plan();
+                        studio.request_preview();
+                        studio.ensure_followers();
+                    }
+                    Err(error) if error.contains("cancelled") => {}
+                    Err(error) => studio.notify(&tf("studio.follow", &[&error]), true),
+                }
+            },
+        );
+    }
+
+    /// Whether `clip`'s subject is measured, so the clip shows following.
+    pub(super) fn follow_measured(&self, clip: &Clip) -> bool {
+        self.follow_path(clip).is_some()
+    }
+
+    /// `clip`'s measured path, when it follows and the path is there.
+    fn follow_path(&self, clip: &Clip) -> Option<Vec<concat_vision::follow::Spot>> {
+        let follow = clip.follow?;
+        let session = self.session.as_ref()?;
+        let media = self.project().media_by_id(&clip.media_id)?;
+        let key = concat_export::follow::measurement_of(clip, &follow);
+        let file = concat_vision::follow::follow_file(
+            std::path::Path::new(session.path()),
+            &media.path,
+            &key,
+        );
+        concat_vision::follow::read_path(&file)
+    }
+
+    /// `clip` as the monitor shows it at the playhead while it follows: its
+    /// place and size there taken from its measured path and set as its
+    /// own, so a press on the picture lands where it is drawn. The clip as
+    /// it is when it does not follow, or is not measured yet.
+    fn as_followed(&self, clip: &Clip) -> Clip {
+        let mut shown = clip.clone();
+        let (Some(follow), Some(path)) = (clip.follow, self.follow_path(clip)) else {
+            return shown;
+        };
+        let Some(media) = self.project().media_by_id(&clip.media_id) else {
+            return shown;
+        };
+        let (Some(width), Some(height)) = (media.width, media.height) else {
+            return shown;
+        };
+        let video = &self.project().active().video;
+        let rate = if video.rate_den > 0 {
+            video.rate_num as f64 / video.rate_den as f64
+        } else {
+            30.0
+        };
+        let keys = concat_export::follow::follow_keys(
+            clip,
+            &follow,
+            &path,
+            (video.width, video.height),
+            (width, height),
+            rate,
+        );
+        let at = place_in(clip, self.playhead);
+        let nearest = |property: &str| {
+            keys.iter()
+                .filter(|key| key.property == property)
+                .min_by(|a, b| (a.at - at).abs().total_cmp(&(b.at - at).abs()))
+                .map(|key| key.value)
+        };
+        let mut set = |property: model::KeyProperty, name: &str| {
+            if let Some(value) = nearest(name) {
+                shown.keys.retain(|key| key.property != property);
+                match property {
+                    model::KeyProperty::OffsetX => shown.offset_x = value,
+                    model::KeyProperty::OffsetY => shown.offset_y = value,
+                    _ => shown.scale = value,
+                }
+            }
+        };
+        set(model::KeyProperty::OffsetX, "offsetX");
+        set(model::KeyProperty::OffsetY, "offsetY");
+        set(model::KeyProperty::Scale, "scale");
+        shown
+    }
+
+    /// Arms the pick, or puts it away: while armed, the next press on the
+    /// monitor says which subject the selected clip follows.
+    pub fn follow_pick(&mut self, on: bool) {
+        self.follow_picking = if on {
+            self.sole_selection().filter(|id| {
+                self.clip(id).is_some_and(|clip| {
+                    clip.kind == model::ClipKind::Video && clip.kind.is_visual()
+                })
+            })
+        } else {
+            None
+        };
+    }
+
+    /// A press on the monitor while the pick is armed: the subject under
+    /// it, at the playhead, becomes the clip's, and the clip follows it
+    /// from then on. True when the press was the pick's.
+    pub(super) fn take_follow_pick(&mut self, x: f64, y: f64) -> bool {
+        let Some(id) = self.follow_picking.take() else {
+            return false;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return true;
+        };
+        let shown = self.as_followed(&clip);
+        let point = self.stage_to_source(&shown, x, y);
+        let follow = model::Follow {
+            at: self.source_at_playhead(&clip),
+            x: point[0].clamp(0.0, 1.0),
+            y: point[1].clamp(0.0, 1.0),
+            ..clip.follow.unwrap_or_default()
+        };
+        // Picked anew: a measurement the app died in is tried again.
+        self.follow_retry.insert(id.clone());
+        self.apply(Command::SetClipFollow {
+            clip_id: id,
+            follow: Some(follow),
+        });
+        true
+    }
+
     /// The zoom a stabilized clip is drawn at and the zoom it would need
     /// to steady every frame, once its media's movement is measured.
     pub(super) fn stabilize_readout(&self, clip: &Clip) -> Option<(f64, f64)> {

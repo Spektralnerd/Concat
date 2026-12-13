@@ -1374,5 +1374,19 @@
   "select.pickOne": "Wähle zuerst einen Clip.",
   "select.selected": "{0} Clips ausgewählt – Effekte, Pakete und Einstellungen gelten jetzt für alle.",
   "scenes.tag": "Tag",
-  "scenes.tagPlaceholder": "z. B. Explosion – Stern bekommt diesen Tag"
+  "scenes.tagPlaceholder": "z. B. Explosion – Stern bekommt diesen Tag",
+  "clipInspector.follow": "Kopf verfolgen",
+  "clipInspector.followHelp": "Hält das Bild auf einem Motiv – einem Kopf –, während sich die Aufnahme drumherum bewegt, wie bei einem Track-and-Lock-Edit. Einschalten, dann im Vorschaubild an der Abspielposition auf den Kopf tippen. Sein Weg wird einmal im Hintergrund gemessen; bis dahin wird der Clip so gezeigt, wie er ist. Glättung lässt das Bild weich hinterherziehen statt starr zu halten, Zoom vergrößert es, damit Platz zum Bewegen bleibt, Feldgröße bestimmt, wie viel um den Tipp herum verfolgt wird, und Mittig holt das Motiv in die Bildmitte.",
+  "clipInspector.followPick": "Tippe im Vorschaubild auf den Kopf, dem gefolgt werden soll.",
+  "clipInspector.followPicking": "Kopf antippen",
+  "clipInspector.followMeasuring": "Verfolge {0} %",
+  "clipInspector.followOn": "Verfolgt",
+  "clipInspector.followTarget": "Motiv",
+  "clipInspector.followTap": "Antippen",
+  "clipInspector.followRepick": "Neu antippen",
+  "clipInspector.followZoom": "Zoom",
+  "clipInspector.followSize": "Feldgröße",
+  "clipInspector.followCentre": "Mittig",
+  "studio.follow": "Kopf verfolgen: {0}",
+  "studio.followSkipped": "Concat wurde beim Verfolgen eines Motivs geschlossen, daher wird diese Verfolgung übersprungen und das Projekt öffnet sich. Tippe das Motiv neu an, um es noch einmal zu versuchen."
 }

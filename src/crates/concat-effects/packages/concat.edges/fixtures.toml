@@ -1,0 +1,19 @@
+# A flat colour has no outlines: drawn whole it is black, mixed in not at
+# all it is the colour it was.
+
+[[probe]]
+name = "default, a flat grey"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0, 0, 0, 1]
+
+[[probe]]
+name = "minimum, untouched"
+at = "min"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0.18, 0.18, 0.18, 1]
+
+[[probe]]
+name = "maximum, a flat grey"
+at = "max"
+input = [0.18, 0.18, 0.18, 1]
+expect = [0, 0, 0, 1]

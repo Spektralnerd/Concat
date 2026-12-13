@@ -1424,6 +1424,19 @@ impl Studio {
                 .unwrap_or(-1.0),
             stabilize_zoom: steady.map_or(-1.0, |(zoom, _)| zoom as f32),
             stabilize_needed: steady.map_or(-1.0, |(_, needed)| needed as f32),
+            follow: clip.follow.is_some(),
+            follow_picking: self.follow_picking.as_deref() == Some(clip.id.as_str()),
+            follow_ready: clip.follow.is_some() && self.follow_measured(clip),
+            follow_progress: self
+                .follow_jobs
+                .get(&clip.id)
+                .copied()
+                .filter(|_| clip.follow.is_some())
+                .unwrap_or(-1.0),
+            follow_smoothness: clip.follow.unwrap_or_default().smoothness as f32,
+            follow_zoom: clip.follow.unwrap_or_default().zoom as f32,
+            follow_size: clip.follow.unwrap_or_default().size as f32,
+            follow_centre: clip.follow.is_some_and(|follow| follow.centre),
             voice_mode: match clip.voice {
                 None => 0,
                 Some(mix) if mix.voice == 1.0 && mix.background == 0.0 => 1,

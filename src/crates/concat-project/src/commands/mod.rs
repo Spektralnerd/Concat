@@ -14,9 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{
     AppliedFilter, AudioTrack, Background, Clip, ClipKind, ClipMotion, ColorRange, ColorSpace,
-    Crop, CustomFont, Cutout, CutoutMode, Enhanced, Framing, KeyEase, KeyProperty, Mask, MediaItem,
-    MediaKind, MediaOrigin, Project, RunStyle, ShapeStyle, Smooth, SpeedPoint, Stabilize, Stroke,
-    TextStyle, Timeline, Track, Transition, VideoSettings, VoiceMix,
+    Crop, CustomFont, Cutout, CutoutMode, Enhanced, Follow, Framing, KeyEase, KeyProperty, Mask,
+    MediaItem, MediaKind, MediaOrigin, Project, RunStyle, ShapeStyle, Smooth, SpeedPoint,
+    Stabilize, Stroke, TextStyle, Timeline, Track, Transition, VideoSettings, VoiceMix,
 };
 
 mod audio;
@@ -665,6 +665,16 @@ pub enum Command {
         clip_id: String,
         /// The settings, or None to take stabilization off.
         stabilize: Option<Stabilize>,
+    },
+    /// Keeps a picture on a subject - a head - that moves, sets how, or
+    /// stops. Tidied on the way in; see [`Follow::tidy`]. The subject's
+    /// path is measured by the host the first time the clip asks for it;
+    /// until then the clip shows where it is.
+    SetClipFollow {
+        /// The clip. An unknown id is a no-op.
+        clip_id: String,
+        /// The follow, or None to stop following.
+        follow: Option<Follow>,
     },
     /// Sets a clip's voice isolation - the voice and the rest at levels of
     /// their own - or takes it off. Tidied on the way in; see
@@ -1381,6 +1391,16 @@ impl Command {
             Command::SetClipStabilize { stabilize, .. } => stabilize
                 .as_ref()
                 .is_some_and(|stabilize| bad([stabilize.smoothness, stabilize.max_zoom])),
+            Command::SetClipFollow { follow, .. } => follow.as_ref().is_some_and(|follow| {
+                bad([
+                    follow.at,
+                    follow.x,
+                    follow.y,
+                    follow.size,
+                    follow.smoothness,
+                    follow.zoom,
+                ])
+            }),
             Command::SetClipVoice { voice, .. } => voice
                 .as_ref()
                 .is_some_and(|voice| bad([voice.voice, voice.background])),
@@ -1575,6 +1595,7 @@ pub fn apply(
         | Command::SetClipCutout { .. }
         | Command::AddCutoutStroke { .. }
         | Command::SetClipStabilize { .. }
+        | Command::SetClipFollow { .. }
         | Command::SetClipVoice { .. }
         | Command::SetClipKey { .. }
         | Command::ClearClipKey { .. }

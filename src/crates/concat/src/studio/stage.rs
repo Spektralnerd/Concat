@@ -239,6 +239,11 @@ impl Studio {
             self.pick_colour_at(pick, f64::from(x), f64::from(y));
             return;
         }
+        // So does an armed follow: the press says which subject.
+        if self.take_follow_pick(f64::from(x), f64::from(y)) {
+            self.gesture = Gesture::None;
+            return;
+        }
         if let Some(clip) = self.paint_target() {
             let point = self.stage_to_source(&clip, f64::from(x), f64::from(y));
             self.gesture = Gesture::Paint {

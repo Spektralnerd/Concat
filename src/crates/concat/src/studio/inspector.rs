@@ -21,6 +21,15 @@ impl Studio {
         if self.mask_set(field, f64::from(value)) {
             return;
         }
+        // Following starts with a pick on the monitor, not with a number:
+        // turning it on arms the pick, and the press makes the follow.
+        if field == ClipField::FollowPick || (field == ClipField::Follow && value != 0.0) {
+            self.follow_pick(value != 0.0);
+            return;
+        }
+        if field == ClipField::Follow {
+            self.follow_picking = None;
+        }
         let mut ids = self.edit_targets();
         // A batch of sounds takes the level alone; see `batch_volume`.
         let batch_volume = ids.is_empty() && field == ClipField::Volume;
@@ -202,6 +211,29 @@ impl Studio {
                 ClipField::StabilizeTripod => {
                     if let Some(stabilize) = clip.stabilize.as_mut() {
                         stabilize.tripod = value != 0.0;
+                    }
+                }
+                // Turning it on arms the pick above; off is here.
+                ClipField::Follow => clip.follow = None,
+                ClipField::FollowPick => {}
+                ClipField::FollowSmoothness => {
+                    if let Some(follow) = clip.follow.as_mut() {
+                        follow.smoothness = value.clamp(0.0, 1.0);
+                    }
+                }
+                ClipField::FollowZoom => {
+                    if let Some(follow) = clip.follow.as_mut() {
+                        follow.zoom = value.clamp(1.0, model::MAX_FOLLOW_ZOOM);
+                    }
+                }
+                ClipField::FollowSize => {
+                    if let Some(follow) = clip.follow.as_mut() {
+                        follow.size = value.clamp(model::MIN_FOLLOW_SIZE, model::MAX_FOLLOW_SIZE);
+                    }
+                }
+                ClipField::FollowCentre => {
+                    if let Some(follow) = clip.follow.as_mut() {
+                        follow.centre = value != 0.0;
                     }
                 }
                 ClipField::MotionIn
