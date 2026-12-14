@@ -364,12 +364,22 @@ impl Studio {
         };
         let shown = self.as_followed(&clip);
         let point = self.stage_to_source(&shown, x, y);
-        let follow = model::Follow {
+        let mut follow = model::Follow {
             at: self.source_at_playhead(&clip),
             x: point[0].clamp(0.0, 1.0),
             y: point[1].clamp(0.0, 1.0),
             ..clip.follow.unwrap_or_default()
         };
+        // A first pick on a picture that already reaches well past the
+        // frame - an open-matte film in a tall frame - follows in the room
+        // it has, unzoomed, so all of the picture there is stays; a picture
+        // that fits the frame zooms to make room. Free to change after.
+        if clip.follow.is_none() {
+            let drawn = self.footprint(&clip);
+            if drawn.w >= 1.2 || drawn.h >= 1.2 {
+                follow.zoom = 1.0;
+            }
+        }
         // Picked anew: a measurement the app died in is tried again.
         self.follow_retry.insert(id.clone());
         self.apply(Command::SetClipFollow {
