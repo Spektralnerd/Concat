@@ -549,6 +549,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         editor.set_audio_groups(ModelRc::from(models.audio_groups.clone()));
         editor.set_transition_groups(ModelRc::from(models.transition_groups.clone()));
         editor.set_applied_visual(ModelRc::from(models.applied_visual.clone()));
+        editor.set_clip_overview(ModelRc::from(models.clip_overview.clone()));
         editor.set_applied_audio(ModelRc::from(models.applied_audio.clone()));
         editor.set_visual_params(ModelRc::from(models.visual_params.clone()));
         editor.set_transition_knobs(ModelRc::from(models.transition_knobs.clone()));
@@ -1204,6 +1205,10 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     }));
     editor.on_select_lane(on_window!(|state| {
         state.select_lane();
+    }));
+    // Fork: a line of the "On the clip" sheet picked.
+    editor.on_overview_pick(on_window!(|state, clip: SharedString| {
+        state.overview_pick(&clip);
     }));
     editor.on_select_similar(on_window!(|state| {
         state.select_similar();

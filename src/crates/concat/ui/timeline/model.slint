@@ -9,6 +9,8 @@
 // happens to draw it first makes the import graph say something untrue about
 // who owns it.
 
+import { Glyph } from "../icons.slint";
+
 /// Wider than MediaKind: a title has no file behind it, it *is* its content,
 /// and a filter has no file either — it is a preset dragged from the library's
 /// Filters page that covers a span of time and treats whatever plays under it,
@@ -404,6 +406,22 @@ export struct MaskRowData {
     invert: bool,
     /// any of its numbers rides
     keyed: bool,
+}
+
+/// Fork: one line of the phone's "On the clip" sheet: something acting on
+/// the selected clip, and where its settings are.
+export struct ClipOverviewData {
+    glyph: Glyph,
+    title: string,
+    detail: string,
+    /// The phone sheet that holds its settings.
+    sheet: string,
+    /// The part of the Edit sheet to show on its own, or empty for all of it.
+    focus: string,
+    /// A clip to select first - a transition's, a layer's - or empty.
+    clip: string,
+    /// Switched off: drawn dim.
+    off: bool,
 }
 
 export struct SelectedClipData {

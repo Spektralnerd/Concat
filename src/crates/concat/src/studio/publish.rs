@@ -367,6 +367,7 @@ impl Studio {
         });
 
         editor.set_selected_clip(self.selected());
+        sync(&models.clip_overview, self.clip_overview());
         editor.set_selected_transition(self.selected_transition_data());
         let (knobs, choices) = self.transition_knobs();
         sync(&models.transition_knobs, knobs);

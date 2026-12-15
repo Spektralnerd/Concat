@@ -15,7 +15,8 @@ import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { PaneKind } from "workspace/pane-switcher.slint";
 import { MenuItemData } from "primitives/context-menu.slint";
 import {
-    ClipData, ClipField, ClipTextField, DropData, SelectedClipData, SelectedTransitionData,
+    ClipData, ClipField, ClipOverviewData, ClipTextField, DropData, SelectedClipData,
+    SelectedTransitionData,
     StageGuideData, StageItemData, TimelineTabData, TimelineTool, TrackData,
     TrackSize,
 } from "timeline/model.slint";
@@ -275,6 +276,12 @@ export global Editor {
 
     // ── the inspector ──
     in-out property <SelectedClipData> selected-clip;
+    /// Fork: everything acting on the selected clip, a line each, for the
+    /// phone's "On the clip" sheet.
+    in-out property <[ClipOverviewData]> clip-overview;
+    /// Fork: a line of that sheet picked: the clip it names - a
+    /// transition's, a layer's - selected first, when it names one.
+    callback overview-pick(clip: string);
     /// The transition selected on its own; see SelectedTransitionData.
     in-out property <SelectedTransitionData> selected-transition;
     /// The selected clip's media's audio tracks, one label each, in file

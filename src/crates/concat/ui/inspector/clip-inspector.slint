@@ -1481,6 +1481,10 @@ export component VideoPanel inherits VerticalLayout {
     /// Whether the Mask section is here: the phone gives the mask a tool
     /// and a sheet of its own instead.
     in property <bool> mask-section: true;
+    /// Fork: one part shown alone - "transform", "blend", "stabilize",
+    /// "follow", "cutout" or "crop" - when the phone's "On the clip" sheet
+    /// opened the panel at it; empty shows every part.
+    in property <string> only;
     /// Speed at the foot of Transform, a section with it rather than one
     /// at the bottom of the tab: where a clip sits, how big and how fast
     /// are what a cut is set up with first. A still has no rate.
@@ -1642,7 +1646,7 @@ export component VideoPanel inherits VerticalLayout {
     init => { root.seed(); }
     changed selected => { root.seed(); }
 
-    Section {
+    if root.only == "" || root.only == "transform": Section {
         first: true;
         transform := SectionHeader {
             title: I18n.t("clipInspector.transform");
@@ -1771,7 +1775,7 @@ export component VideoPanel inherits VerticalLayout {
     // What fills the frame where this picture does not reach: the
     // timeline's background, or one of the clip's own. Only on the lowest
     // picture lane, which is where a background is drawn.
-    if root.canvas && Backdrop.clip-has: Section {
+    if root.canvas && Backdrop.clip-has && root.only == "": Section {
         canvas := SectionHeader {
             title: I18n.t("phone.canvas");
             collapsible: true;
@@ -1789,7 +1793,7 @@ export component VideoPanel inherits VerticalLayout {
         }
     }
 
-    Section {
+    if root.only == "" || root.only == "blend": Section {
         blend := SectionHeader {
             title: I18n.t("clipInspector.blend");
             collapsible: true;
@@ -1839,7 +1843,7 @@ export component VideoPanel inherits VerticalLayout {
     // The camera's shake taken out: the media's movement is measured once
     // in the background, and the correction is worked out from it live, so
     // the sliders answer at once. Footage only.
-    if root.selected.kind == ClipKind.video: Section {
+    if root.selected.kind == ClipKind.video && (root.only == "" || root.only == "stabilize"): Section {
         stabilize := SectionHeader {
             title: I18n.t("clipInspector.stabilize");
             collapsible: true;
@@ -1911,7 +1915,7 @@ export component VideoPanel inherits VerticalLayout {
     // A subject - a head - followed: picked with a tap on the monitor,
     // its path measured once in the background, and the picture kept on it
     // live, so the sliders answer at once. Footage only.
-    if root.selected.kind == ClipKind.video: Section {
+    if root.selected.kind == ClipKind.video && (root.only == "" || root.only == "follow"): Section {
         follow := SectionHeader {
             title: I18n.t("clipInspector.follow");
             collapsible: true;
@@ -2012,7 +2016,7 @@ export component VideoPanel inherits VerticalLayout {
     // monitor over it - and chroma key drops a colour. A key is the chroma
     // package on the chain, which is why its knobs read from the chain's
     // own rows. One at a time: ticking a block unticks the others.
-    if !root.figure: Section {
+    if !root.figure && (root.only == "" || root.only == "cutout"): Section {
         cutout := SectionHeader {
             title: I18n.t("clipInspector.removeBackground");
             collapsible: true;
@@ -2249,7 +2253,7 @@ export component VideoPanel inherits VerticalLayout {
     // mode - add, subtract, intersect, or cut nothing and wait for a layer
     // or an effect. Each number keys on the mask itself. Drawn on the
     // picture as it is seen, so they move with the clip.
-    if root.mask-section
+    if root.mask-section && root.only == ""
         && (root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image): Section {
         mask-header := SectionHeader {
             title: I18n.t("mask.title");
@@ -2515,7 +2519,7 @@ export component VideoPanel inherits VerticalLayout {
 
     // What is cut off the source before it is fitted. Fractions of the
     // source's own edges, so a crop survives a change of output size.
-    if !root.figure: Section {
+    if !root.figure && (root.only == "" || root.only == "crop"): Section {
         crop := SectionHeader {
             title: I18n.t("clipInspector.crop");
             collapsible: true;

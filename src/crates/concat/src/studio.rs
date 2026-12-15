@@ -68,6 +68,7 @@ mod menus;
 #[cfg(test)]
 mod merge_words_tests;
 mod monitor;
+mod overview;
 mod placing;
 mod project_files;
 mod project_zip;
@@ -760,6 +761,8 @@ pub struct Models {
     pub filter_groups: Rc<VecModel<SharedString>>,
     pub audio_groups: Rc<VecModel<SharedString>>,
     pub transition_groups: Rc<VecModel<SharedString>>,
+    /// Fork: the lines of the phone's "On the clip" sheet.
+    pub clip_overview: Rc<VecModel<ClipOverviewData>>,
     /// The selected clip's two chains and their knobs.
     pub applied_visual: Rc<VecModel<AppliedEntryData>>,
     pub applied_audio: Rc<VecModel<AppliedEntryData>>,
@@ -870,6 +873,7 @@ impl Models {
             filter_groups: Rc::new(VecModel::default()),
             audio_groups: Rc::new(VecModel::default()),
             transition_groups: Rc::new(VecModel::default()),
+            clip_overview: Rc::new(VecModel::default()),
             applied_visual: Rc::new(VecModel::default()),
             applied_audio: Rc::new(VecModel::default()),
             visual_params: Rc::new(VecModel::default()),

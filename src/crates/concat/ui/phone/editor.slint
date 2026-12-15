@@ -7,7 +7,7 @@ import { Fmt } from "../util.slint";
 import { Glyph, Icon } from "../icons.slint";
 import { Editor, SceneCardData } from "../editor.slint";
 import { Lanes } from "../timeline/lanes.slint";
-import { ClipField, ClipKind, SelectedClipData } from "../timeline/model.slint";
+import { ClipField, ClipKind, ClipOverviewData, SelectedClipData } from "../timeline/model.slint";
 import { Param, ParamFormat, SwitchRow } from "../inspector/controls.slint";
 import { PreviewPane } from "../workspace/preview-pane.slint";
 import { ContextMenu } from "../primitives/context-menu.slint";
@@ -652,6 +652,71 @@ component Fact inherits HorizontalLayout {
     }
 }
 
+/// Fork: a line of the "On the clip" sheet: what acts on the clip, how,
+/// and a chevron to its settings.
+component OverviewLine inherits Rectangle {
+    in property <ClipOverviewData> line;
+
+    callback clicked();
+
+    height: 50px;
+    border-radius: Theme.r;
+    background: touch.pressed ? Theme.field-active : Theme.field;
+
+    animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                glyph: root.line.glyph;
+                size: 16px;
+                tint: root.line.off ? Theme.fg-dim : Theme.fg;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+
+            Text {
+                text: root.line.title;
+                color: root.line.off ? Theme.fg-dim : Theme.fg;
+                font-size: Theme.fs-lg;
+                font-weight: Theme.weight-title;
+                overflow: elide;
+            }
+
+            if root.line.detail != "": Text {
+                text: root.line.detail;
+                color: Theme.fg-muted;
+                font-size: Theme.fs;
+                overflow: elide;
+            }
+        }
+
+        // A way to its settings, where a sheet has them.
+        if root.line.sheet != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                glyph: Glyph.chevron-right;
+                size: 14px;
+                tint: Theme.fg-dim;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.line.sheet != "";
+        clicked => { root.clicked(); }
+    }
+}
+
 /// A round chip over the lanes: the zoom, for a thumb that has no second
 /// finger free to pinch with.
 component LaneChip inherits Rectangle {
@@ -718,6 +783,9 @@ export component PhoneEditor inherits Rectangle {
     property <bool> replacing;
     /// The sheet up is one of the clip's, and goes with the clip.
     property <bool> sheet-needs-clip;
+    /// Fork: the part of the Edit sheet to show alone, when a line of the
+    /// "On the clip" sheet opened it; empty for all of it.
+    property <string> sheet-focus;
 
     property <bool> has-clip: Editor.selected-clip.present;
     property <ClipKind> kind: Editor.selected-clip.kind;
@@ -752,6 +820,7 @@ export component PhoneEditor inherits Rectangle {
         }
         root.sheet = name;
         root.sheet-needs-clip = needs-clip;
+        root.sheet-focus = "";
     }
     function hide() {
         if (root.sheet == "scenes") {
@@ -795,6 +864,7 @@ export component PhoneEditor inherits Rectangle {
             : name == "scenes" ? Editor.scenes-title
             : name == "clip-cuts" ? I18n.t("cuts.title")
             : name == "clip-slip" ? I18n.t("slip.title")
+            : name == "clip-overview" ? I18n.t("overview.tool")
             : "";
     }
 
@@ -1406,6 +1476,14 @@ export component PhoneEditor inherits Rectangle {
                 glyph: Glyph.trash;
                 label: I18n.t("common.delete");
                 clicked => { Editor.delete-selected(); }
+            }
+            // Fork: everything acting on the clip, a line each, each line a
+            // way to its settings.
+            if !Editor.selected-clip.batch-volume: ToolItem {
+                glyph: Glyph.info;
+                label: I18n.t("overview.tool");
+                current: root.sheet == "clip-overview";
+                clicked => { root.show("clip-overview", true); }
             }
             // The figure itself: its size, fill, outline and shadow.
             if root.is-shape: ToolItem {
@@ -2175,6 +2253,33 @@ export component PhoneEditor inherits Rectangle {
         }
         if root.sheet == "clip-canvas": PhoneCanvas { own: true; }
 
+        // Fork: what acts on the clip, a line each; a line opens its
+        // settings, the clip it names selected first, the Edit sheet showing
+        // only the part it is about.
+        if root.sheet == "clip-overview": VerticalLayout {
+            spacing: 6px;
+
+            SheetNote {
+                text: Editor.clip-overview.length == 0 ? I18n.t("overview.empty")
+                    : I18n.t("overview.note");
+            }
+
+            for line in Editor.clip-overview: OverviewLine {
+                line: line;
+                clicked => {
+                    // Read before the pick: picking another clip refills
+                    // the list this line is a row of.
+                    let sheet = line.sheet;
+                    let focus = line.focus;
+                    if (sheet != "") {
+                        Editor.overview-pick(line.clip);
+                        root.show(sheet, true);
+                        root.sheet-focus = focus;
+                    }
+                }
+            }
+        }
+
         if root.sheet == "clip-mask": PhoneMaskPanel {
             selected: Editor.selected-clip;
             set(field, value) => { Editor.clip-set(field, value); }
@@ -2185,6 +2290,7 @@ export component PhoneEditor inherits Rectangle {
             // Fit, Fill and the background have the Canvas sheet here, and
             // the mask its own tool and sheet.
             canvas: false;
+            only: root.sheet-focus;
             mask-section: false;
             selected: Editor.selected-clip;
             applied: Editor.applied-visual;
