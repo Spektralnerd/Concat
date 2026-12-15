@@ -282,6 +282,9 @@ export global Editor {
     /// Fork: a line of that sheet picked: the clip it names - a
     /// transition's, a layer's - selected first, when it names one.
     callback overview-pick(clip: string);
+    /// Fork: a line's cross pressed: the keys of those properties - the
+    /// line's `clear` - taken off the selected clip, its ride stopped.
+    callback overview-clear(what: string);
     /// The transition selected on its own; see SelectedTransitionData.
     in-out property <SelectedTransitionData> selected-transition;
     /// The selected clip's media's audio tracks, one label each, in file

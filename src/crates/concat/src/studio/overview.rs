@@ -80,6 +80,11 @@ impl Studio {
                         format!("{} · {keys}", ways.join(", ")),
                     )
                     .opens(placing, focus)
+                    .clears(if down.is_some() {
+                        "offsetX,offsetY"
+                    } else {
+                        "offsetX"
+                    })
                 }
                 Touch::Keys {
                     property: KeyProperty::OffsetY,
@@ -97,6 +102,7 @@ impl Studio {
                         format!("{way} · {}", tf("overview.keys", &[&count])),
                     )
                     .opens(placing, focus)
+                    .clears("offsetY")
                 }
                 Touch::Keys {
                     property: KeyProperty::Scale,
@@ -124,6 +130,7 @@ impl Studio {
                         ),
                     )
                     .opens(placing, focus)
+                    .clears("scale")
                 }
                 Touch::Keys {
                     property: KeyProperty::Rotation,
@@ -140,7 +147,8 @@ impl Studio {
                         tf("overview.keys", &[&count])
                     ),
                 )
-                .opens(placing, focus),
+                .opens(placing, focus)
+                .clears("rotation"),
                 Touch::Keys {
                     property: KeyProperty::Opacity,
                     count,
@@ -158,6 +166,7 @@ impl Studio {
                         format!("{way} · {}", tf("overview.keys", &[&count])),
                     )
                     .opens(placing, focus)
+                    .clears("opacity")
                 }
                 Touch::Keys { count, .. } => line(
                     Glyph::Volume,
@@ -168,7 +177,8 @@ impl Studio {
                         tf("overview.keys", &[&count])
                     ),
                 )
-                .opens("clip-audio", ""),
+                .opens("clip-audio", "")
+                .clears("volume"),
                 Touch::Opacity(value) => line(
                     Glyph::Eye,
                     if layer {
@@ -361,6 +371,29 @@ impl Studio {
         self.flush_commit();
         self.selection = vec![clip.to_owned()];
     }
+
+    /// A line's cross pressed: every key of those properties - document
+    /// names, comma-joined - taken off the selected clip, as one step to
+    /// undo. What it rode back to is its constant, the value it held before
+    /// it was keyed.
+    pub fn overview_clear(&mut self, what: &str) {
+        let Some(clip_id) = self.sole_selection() else {
+            return;
+        };
+        let commands: Vec<Command> = what
+            .split(',')
+            .filter_map(|name| KeyProperty::from_name(name.trim()))
+            .map(|property| Command::ClearClipKeys {
+                clip_id: clip_id.clone(),
+                property,
+            })
+            .collect();
+        if commands.is_empty() {
+            return;
+        }
+        self.flush_commit();
+        self.apply(Command::Batch { commands });
+    }
 }
 
 /// Whether `clip` keys its place across: its Position line then speaks for
@@ -379,6 +412,7 @@ fn line(glyph: Glyph, title: String, detail: String) -> ClipOverviewData {
         focus: SharedString::new(),
         clip: SharedString::new(),
         off: false,
+        clear: SharedString::new(),
     }
 }
 
@@ -386,12 +420,20 @@ trait Opens {
     /// The sheet its settings are on, and the part of the Edit sheet to
     /// show alone.
     fn opens(self, sheet: &str, focus: &str) -> Self;
+    /// A cross that takes these properties' keys off: their document
+    /// names, comma-joined.
+    fn clears(self, properties: &str) -> Self;
 }
 
 impl Opens for ClipOverviewData {
     fn opens(mut self, sheet: &str, focus: &str) -> Self {
         self.sheet = sheet.into();
         self.focus = focus.into();
+        self
+    }
+
+    fn clears(mut self, properties: &str) -> Self {
+        self.clear = properties.into();
         self
     }
 }

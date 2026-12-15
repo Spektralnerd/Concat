@@ -1210,6 +1210,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
     editor.on_overview_pick(on_window!(|state, clip: SharedString| {
         state.overview_pick(&clip);
     }));
+    editor.on_overview_clear(on_window!(|state, what: SharedString| {
+        state.overview_clear(&what);
+    }));
     editor.on_select_similar(on_window!(|state| {
         state.select_similar();
     }));

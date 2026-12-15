@@ -1410,7 +1410,7 @@
   "studio.followSkipped": "Concat closed while following a clip's subject, so that follow is skipped and the project opens. Pick the subject again to try once more.",
   "overview.tool": "On the clip",
   "overview.empty": "Nothing acts on this clip but its own picture and sound.",
-  "overview.note": "Everything that acts on this clip. Tap a line for its settings.",
+  "overview.note": "Everything that acts on this clip. Tap a line for its settings, × to take its keys off.",
   "overview.position": "Position",
   "overview.movesRight": "moves right",
   "overview.movesLeft": "moves left",

@@ -1391,7 +1391,7 @@
   "studio.followSkipped": "Concat wurde beim Verfolgen eines Motivs geschlossen, daher wird diese Verfolgung übersprungen und das Projekt öffnet sich. Tippe das Motiv neu an, um es noch einmal zu versuchen.",
   "overview.tool": "Auf dem Clip",
   "overview.empty": "Auf diesen Clip wirkt nichts außer seinem eigenen Bild und Ton.",
-  "overview.note": "Alles, was auf diesen Clip wirkt. Tipp auf eine Zeile für ihre Einstellungen.",
+  "overview.note": "Alles, was auf diesen Clip wirkt. Tippe auf eine Zeile für ihre Einstellungen, auf × um ihre Keys zu entfernen.",
   "overview.position": "Position",
   "overview.movesRight": "wandert nach rechts",
   "overview.movesLeft": "wandert nach links",

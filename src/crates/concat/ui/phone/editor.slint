@@ -658,12 +658,20 @@ component OverviewLine inherits Rectangle {
     in property <ClipOverviewData> line;
 
     callback clicked();
+    /// Its cross pressed: its keys to come off the clip.
+    callback cleared();
 
     height: 50px;
     border-radius: Theme.r;
     background: touch.pressed ? Theme.field-active : Theme.field;
 
     animate background { duration: 100ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+
+    // Under the row's contents, so the cross over it takes its own presses.
+    touch := TouchArea {
+        enabled: root.line.sheet != "";
+        clicked => { root.clicked(); }
+    }
 
     HorizontalLayout {
         padding-left: 12px;
@@ -700,6 +708,30 @@ component OverviewLine inherits Rectangle {
             }
         }
 
+        // Fork: a ride stopped with one press - its keys taken off, the
+        // value it held before them back. Undo brings them again.
+        if root.line.clear != "": Rectangle {
+            width: 40px;
+            border-radius: Theme.r;
+            background: cross.pressed ? Theme.field-active : transparent;
+
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        glyph: Glyph.close;
+                        size: 15px;
+                        tint: Theme.fg-muted;
+                    }
+                }
+            }
+
+            cross := TouchArea {
+                clicked => { root.cleared(); }
+            }
+        }
+
         // A way to its settings, where a sheet has them.
         if root.line.sheet != "": VerticalLayout {
             alignment: center;
@@ -709,11 +741,6 @@ component OverviewLine inherits Rectangle {
                 tint: Theme.fg-dim;
             }
         }
-    }
-
-    touch := TouchArea {
-        enabled: root.line.sheet != "";
-        clicked => { root.clicked(); }
     }
 }
 
@@ -2277,6 +2304,7 @@ export component PhoneEditor inherits Rectangle {
                         root.sheet-focus = focus;
                     }
                 }
+                cleared => { Editor.overview-clear(line.clear); }
             }
         }
 

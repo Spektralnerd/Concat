@@ -422,6 +422,10 @@ export struct ClipOverviewData {
     clip: string,
     /// Switched off: drawn dim.
     off: bool,
+    /// The keyed properties its cross takes the keys off, by their
+    /// document names and comma-joined - "offsetX,offsetY" for a ride
+    /// across and down; empty for a line with no cross.
+    clear: string,
 }
 
 export struct SelectedClipData {

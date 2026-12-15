@@ -89,9 +89,14 @@ impl Studio {
             return None;
         }
         let local = f64::from(self.playhead) - clip.start;
-        (0.0..=clip.duration)
+        // Fork: the playhead is an f32, so a jump to a key on the clip's
+        // first or last instant lands a rounding away from it - often just
+        // outside, which greyed the diamond on the very key it had jumped
+        // to. A few roundings' slack, and the instant held to the clip.
+        let slack = (clip.start.abs() + clip.duration) * f64::from(f32::EPSILON) * 4.0;
+        (-slack..=clip.duration + slack)
             .contains(&local)
-            .then(|| (clip, local / clip.duration))
+            .then(|| (clip, (local / clip.duration).clamp(0.0, 1.0)))
     }
 
     /// The keyframe cluster's six rows, in the order the `Keyframes` global
