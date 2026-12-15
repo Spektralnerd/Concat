@@ -417,6 +417,7 @@ pub fn import(
             }
         }
     }
+    find_beside(&mut document, location, &root, &unpacked);
     document["name"] = Value::String(name);
     let folder = root.to_string_lossy().into_owned();
     match projects::save(&folder, &document).and_then(|_| projects::open(&folder)) {
@@ -424,6 +425,58 @@ pub fn import(
         Err(error) => {
             let _ = std::fs::remove_dir_all(&root);
             Err(error)
+        }
+    }
+}
+
+/// An archive packed without its media - a cut sent back on its own, to
+/// open over files the phone has already - finds each file the document
+/// names inside its project in a project beside it that has it at the same
+/// place: its smooth slow motion copies and music, named for what they hold.
+/// Linked into the new folder where the storage takes a hard link, so it
+/// stays when that project goes and costs no room; else named where it
+/// lies. The most recently changed project is asked first. A file no
+/// project has keeps its path, as before.
+fn find_beside(document: &mut Value, location: &Path, root: &Path, unpacked: &HashSet<&Path>) {
+    let mut beside: Vec<(Option<std::time::SystemTime>, PathBuf)> =
+        match std::fs::read_dir(location) {
+            Ok(entries) => entries
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|path| path.is_dir() && path != root)
+                .map(|path| (path.metadata().and_then(|meta| meta.modified()).ok(), path))
+                .collect(),
+            Err(_) => return,
+        };
+    beside.sort_by(|a, b| b.0.cmp(&a.0));
+    for section in ["media", "fonts"] {
+        let Some(items) = document.get_mut(section).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for item in items {
+            let Some(relative) = item
+                .get("path")
+                .and_then(Value::as_str)
+                .and_then(safe_relative)
+            else {
+                continue;
+            };
+            if unpacked.contains(relative.as_path()) {
+                continue;
+            }
+            let Some(found) = beside
+                .iter()
+                .map(|(_, project)| project.join(&relative))
+                .find(|candidate| candidate.is_file())
+            else {
+                continue;
+            };
+            let here = root.join(&relative);
+            let linked = here
+                .parent()
+                .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
+                && std::fs::hard_link(&found, &here).is_ok();
+            let at = if linked { here } else { found };
+            item["path"] = Value::String(at.to_string_lossy().into_owned());
         }
     }
 }

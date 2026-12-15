@@ -384,3 +384,46 @@ fn names_in_the_archive_are_cleaned_and_numbered() {
     assert_eq!(safe_relative("a\\b"), None);
     assert_eq!(safe_relative(""), None);
 }
+
+#[test]
+fn a_cut_without_its_media_finds_them_in_the_project_beside_it() {
+    let here = tempfile::tempdir().unwrap();
+    // The project on the phone, its slow motion copy and music in it.
+    let old = here.path().join("Drive");
+    write(&old.join("media/tween-ab12-4x-ai.mp4"), b"slow");
+    write(&old.join("media/musik-1.wav"), b"song");
+    // The cut sent back alone: the film where it lies, the rest by the
+    // places they had in the archive it was packed from.
+    let text = serde_json::to_vec(&document(
+        "Drive",
+        &[
+            "/sdcard/film.mkv",
+            "media/tween-ab12-4x-ai.mp4",
+            "media/musik-1.wav",
+            "media/gone.mp4",
+        ],
+        &[],
+    ))
+    .unwrap();
+    let out = here.path().join("cut.zip");
+    zip_of(&out, &[("concat.json", &text)]);
+    let info = import(&out, here.path(), &mut quiet(), &AtomicBool::new(false))
+        .unwrap()
+        .unwrap();
+    let root = PathBuf::from(&info.path);
+    assert_ne!(root, old, "a project of its own");
+    let opened = projects::read_document(&info.path).unwrap().unwrap();
+    assert_eq!(opened["media"][0]["path"], "/sdcard/film.mkv");
+    for (index, bytes) in [(1, b"slow"), (2, b"song")] {
+        let path = PathBuf::from(opened["media"][index]["path"].as_str().unwrap());
+        assert!(path.is_absolute(), "{}", path.display());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    // Linked into its own folder, so it outlives the old project.
+    let linked = PathBuf::from(opened["media"][1]["path"].as_str().unwrap());
+    assert!(linked.starts_with(&root), "{}", linked.display());
+    std::fs::remove_dir_all(&old).unwrap();
+    assert_eq!(std::fs::read(&linked).unwrap(), b"slow");
+    // A file no project has keeps its path.
+    assert_eq!(opened["media"][3]["path"], "media/gone.mp4");
+}
