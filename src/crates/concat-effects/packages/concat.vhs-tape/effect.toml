@@ -1,0 +1,131 @@
+format = 2
+
+[effect]
+id = "concat.vhs-tape"
+name = "VHS Tape"
+kind = "effect"
+category = "Retro"
+order = 45
+intensity = "amount"
+description = "A picture played off a VHS tape and captured: soft luma, colour smeared and late, streaky tape noise, lines that wobble where no TBC steadies them, the head switch at the bottom, dropouts, tracking bands and jumps - and, keyed up, the tape breaking up."
+
+[[param]]
+key = "amount"
+label = "Amount"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 100
+
+[[param]]
+key = "tbc"
+label = "Line TBC"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 40
+
+[[param]]
+key = "vertical"
+label = "Vertical jitter"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 20
+
+[[param]]
+key = "glitches"
+label = "Glitches"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 25
+
+[[param]]
+key = "breakup"
+label = "Breakup"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 0
+
+[[param]]
+key = "noise"
+label = "Noise"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 40
+
+[[param]]
+key = "softness"
+label = "Softness"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 50
+
+[[param]]
+key = "bleed"
+label = "Colour bleed"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 60
+
+[[param]]
+key = "sharpen"
+label = "Edge enhance"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 40
+
+[[param]]
+key = "head"
+label = "Head switching"
+unit = "%"
+min = 0
+max = 100
+step = 1
+default = 60
+
+[[param]]
+key = "colour"
+label = "Colour"
+unit = "%"
+min = 0
+max = 150
+step = 1
+default = 100
+
+[[param]]
+key = "lines"
+label = "Lines"
+min = 240
+max = 1152
+step = 2
+default = 576
+
+[wgsl]
+entry = "effect.wgsl"
+space = "display"
+
+# The tape's luma, lowpassed along each line with a wider pass beside it for
+# the deck's edge enhancement, at the layer's own size; and its colour,
+# smeared far wider along the line, at an eighth of the width.
+[[wgsl.pass]]
+target = "ylow"
+
+[[wgsl.pass]]
+target = "cbleed"
+shrink = ["8", "1"]

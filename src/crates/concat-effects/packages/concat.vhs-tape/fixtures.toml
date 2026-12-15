@@ -1,0 +1,23 @@
+# Colours in the working space: linear light, 1.0 the white of an SDR
+# picture. On a flat picture the tape's lowpasses change nothing, so what
+# is pinned is the deck's levels, the colour and the tape's noise at the
+# middle pixel of an 8 x 8 frame at the first moment: the noise is the
+# prelude's hash, the same on every GPU. At the minimum the amount is
+# nothing and the picture comes back as it went in.
+
+[[probe]]
+name = "default"
+input = [0.3, 0.2, 0.12, 1]
+expect = [0.29883, 0.21973, 0.13452, 1]
+
+[[probe]]
+name = "minimum"
+at = "min"
+input = [0.08, 0.07, 0.06, 1]
+expect = [0.08002, 0.07001, 0.06, 1]
+
+[[probe]]
+name = "maximum"
+at = "max"
+input = [0.45, 0.4, 0.35, 1]
+expect = [0.16858, 0.17505, 0.15906, 1]
