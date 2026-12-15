@@ -390,7 +390,9 @@ fn a_cut_without_its_media_finds_them_in_the_project_beside_it() {
     let here = tempfile::tempdir().unwrap();
     // The project on the phone, its slow motion copy and music in it.
     let old = here.path().join("Drive");
-    write(&old.join("media/tween-ab12-4x-ai.mp4"), b"slow");
+    // The copy where the app makes it, in the project's cache; the archive
+    // it was packed from named it media/.
+    write(&old.join("cache/tween-ab12-4x-ai.mp4"), b"slow");
     write(&old.join("media/musik-1.wav"), b"song");
     // The cut sent back alone: the film where it lies, the rest by the
     // places they had in the archive it was packed from.

@@ -431,12 +431,14 @@ pub fn import(
 
 /// An archive packed without its media - a cut sent back on its own, to
 /// open over files the phone has already - finds each file the document
-/// names inside its project in a project beside it that has it at the same
-/// place: its smooth slow motion copies and music, named for what they hold.
-/// Linked into the new folder where the storage takes a hard link, so it
-/// stays when that project goes and costs no room; else named where it
-/// lies. The most recently changed project is asked first. A file no
-/// project has keeps its path, as before.
+/// names inside its project in a project beside it: at the same place, or
+/// by its name anywhere a few folders down in it, since an archive lays a
+/// project's files flat in `media/` and a smooth slow motion copy lives in
+/// the project's `cache/`. Those copies and the music are named for what
+/// they hold, so the name finds the file. Linked into the new folder where
+/// the storage takes a hard link, so it stays when that project goes and
+/// costs no room; else named where it lies. The most recently changed
+/// project is asked first. A file no project has keeps its path, as before.
 fn find_beside(document: &mut Value, location: &Path, root: &Path, unpacked: &HashSet<&Path>) {
     let mut beside: Vec<(Option<std::time::SystemTime>, PathBuf)> =
         match std::fs::read_dir(location) {
@@ -448,6 +450,8 @@ fn find_beside(document: &mut Value, location: &Path, root: &Path, unpacked: &Ha
             Err(_) => return,
         };
     beside.sort_by(|a, b| b.0.cmp(&a.0));
+    // Each project's files by name, gathered the first time it is asked.
+    let mut named: Vec<Option<HashMap<std::ffi::OsString, PathBuf>>> = vec![None; beside.len()];
     for section in ["media", "fonts"] {
         let Some(items) = document.get_mut(section).and_then(Value::as_array_mut) else {
             continue;
@@ -463,11 +467,23 @@ fn find_beside(document: &mut Value, location: &Path, root: &Path, unpacked: &Ha
             if unpacked.contains(relative.as_path()) {
                 continue;
             }
-            let Some(found) = beside
-                .iter()
-                .map(|(_, project)| project.join(&relative))
-                .find(|candidate| candidate.is_file())
-            else {
+            let Some(name) = relative.file_name().map(|name| name.to_os_string()) else {
+                continue;
+            };
+            let mut found = None;
+            for (index, (_, project)) in beside.iter().enumerate() {
+                let same = project.join(&relative);
+                if same.is_file() {
+                    found = Some(same);
+                    break;
+                }
+                let files = named[index].get_or_insert_with(|| files_in(project, 3));
+                if let Some(path) = files.get(&name) {
+                    found = Some(path.clone());
+                    break;
+                }
+            }
+            let Some(found) = found else {
                 continue;
             };
             let here = root.join(&relative);
@@ -479,6 +495,33 @@ fn find_beside(document: &mut Value, location: &Path, root: &Path, unpacked: &Ha
             item["path"] = Value::String(at.to_string_lossy().into_owned());
         }
     }
+}
+
+/// The files under `folder` and up to `depth` folders below it, by name:
+/// the first found of a name.
+fn files_in(folder: &Path, depth: usize) -> HashMap<std::ffi::OsString, PathBuf> {
+    let mut files = HashMap::new();
+    let mut folders = vec![(folder.to_path_buf(), 0)];
+    while let Some((at, level)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                if level < depth {
+                    folders.push((entry.path(), level + 1));
+                }
+            } else if kind.is_file() {
+                files
+                    .entry(entry.file_name())
+                    .or_insert_with(|| entry.path());
+            }
+        }
+    }
+    files
 }
 
 /// Writes the planned entries under `root`, true when all are there and
