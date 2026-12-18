@@ -550,6 +550,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         editor.set_transition_groups(ModelRc::from(models.transition_groups.clone()));
         editor.set_applied_visual(ModelRc::from(models.applied_visual.clone()));
         editor.set_clip_overview(ModelRc::from(models.clip_overview.clone()));
+        app.global::<Pan>()
+            .set_rows(ModelRc::from(models.pan_rows.clone()));
         editor.set_applied_audio(ModelRc::from(models.applied_audio.clone()));
         editor.set_visual_params(ModelRc::from(models.visual_params.clone()));
         editor.set_transition_knobs(ModelRc::from(models.transition_knobs.clone()));
@@ -1581,6 +1583,22 @@ fn start(project: Option<std::path::PathBuf>, smoke: bool) -> Result<(), slint::
         }));
         backdrop.on_frame(on_lanes!(|state, fill: bool| {
             state.frame_selected(fill);
+        }));
+    }
+    // Fork: a pan set by its two ends, wherever the playhead is.
+    {
+        let pan = app.global::<Pan>();
+        pan.on_set(on_lanes!(|state, what: i32, part: SharedString, value: f32| {
+            state.pan_set(what, part.as_str(), f64::from(value));
+        }));
+        pan.on_ease(on_lanes!(|state, what: i32, ease: i32| {
+            state.pan_ease(what, ease);
+        }));
+        pan.on_trim(on_lanes!(|state, what: i32| {
+            state.pan_trim(what);
+        }));
+        pan.on_remove(on_lanes!(|state, what: i32| {
+            state.pan_remove(what);
         }));
     }
     // The Speed tab's curve: each verb edits the clip as it is previewed,

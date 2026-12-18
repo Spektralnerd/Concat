@@ -372,6 +372,53 @@ export global Backdrop {
     callback frame(fill: bool);
 }
 
+/// Fork: one property's move, set by its two ends - see `Pan`.
+export struct PanData {
+    /// Keyed at all: a move, or one key held.
+    keyed: bool,
+    /// How many keys it has; past two, the ones between stop the move on its way.
+    keys: int,
+    /// The values at its two ends, in the property's own units: a fraction
+    /// of the frame for a position, of the fitted picture for a zoom.
+    from: float,
+    to: float,
+    /// When the move starts and when it is over, seconds into the clip.
+    start: float,
+    end: float,
+    /// The clip's length in seconds: the latest an end can be.
+    length: float,
+    /// How it runs, as the panel lists the ways: 0 even, 1 soft, 2 starting
+    /// slowly, 3 slowing down; -1 for a mix, or a curve of one's own.
+    ease: int,
+    /// A line under the knobs: where the picture's edge comes in.
+    hint: string,
+    /// An end goes past that edge: the line is a warning.
+    beyond: bool,
+}
+
+/// Fork: a pan set by its two ends - from, to, when - wherever the playhead
+/// is. Writes the property's first and last key; the keys stay the way to
+/// do more.
+export global Pan {
+    /// Across, down and zoom, in that order, for the one picture selected;
+    /// empty otherwise.
+    in property <[PanData]> rows;
+    /// Every move on the clip, for the section's closed header.
+    in property <string> summary;
+    /// Which of the three rows the section shows.
+    in-out property <int> what: 0;
+
+    /// One end of row `what`: `part` "from" or "to" (a value), "start" or
+    /// "end" (seconds into the clip).
+    callback set(what: int, part: string, value: float);
+    /// How the move runs, by its place in the panel's list.
+    callback ease(what: int, ease: int);
+    /// Only the two ends kept: the keys between them off.
+    callback trim(what: int);
+    /// No move: the row's keys off.
+    callback remove(what: int);
+}
+
 /// The same again for the properties that are text rather than numbers.
 export enum ClipTextField {
     content, font-family, color, stroke-color, background,

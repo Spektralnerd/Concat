@@ -46,6 +46,8 @@ import {
     ClipField,
     ClipKind,
     Keyframes,
+    Pan,
+    PanData,
     SelectedClipData,
     SelectedTransitionData,
 } from "../timeline/model.slint";
@@ -1768,6 +1770,146 @@ export component VideoPanel inherits VerticalLayout {
                 selected: root.selected;
                 set(field, value) => { root.set(field, value); }
                 commit => { root.commit(); }
+            }
+        }
+    }
+
+    // Fork: a pan set by its two ends - from, to, when - wherever the
+    // playhead is. It writes the first and the last key of the property,
+    // keys like the cluster's own, so the keys stay the way to do more.
+    if (root.only == "" || root.only == "transform") && Pan.rows.length == 3: pan-section := Section {
+        property <PanData> pan-row: Pan.rows[Pan.what];
+        // The fields' own copies: a field that is typed in or dragged takes
+        // over its value and ends a plain binding, so each is set again
+        // from Rust's word whenever the row changes - another clip, an
+        // undo, the other property picked.
+        property <float> pan-from;
+        property <float> pan-to;
+        property <float> pan-start;
+        property <float> pan-end;
+        property <bool> pan-zoom: Pan.what == 2;
+        init => { self.seed(); }
+        changed pan-row => { self.seed(); }
+        function seed() {
+            self.pan-from = self.pan-row.from;
+            self.pan-to = self.pan-row.to;
+            self.pan-start = self.pan-row.start;
+            self.pan-end = self.pan-row.end;
+        }
+
+        pan := SectionHeader {
+            title: I18n.t("pan.title");
+            collapsible: true;
+            summary: Pan.summary;
+            HelpButton {
+                text: I18n.t("pan.help");
+            }
+        }
+
+        if pan.open: SectionBody {
+            Row {
+                label: I18n.t("pan.what");
+                SegmentedControl {
+                    // Set again from the global's word: a press assigns
+                    // `current` inside the control and ends a binding.
+                    property <int> truth: Pan.what;
+                    changed truth => { self.current = self.truth; }
+                    options: ["X", "Y", I18n.t("pan.zoom")];
+                    current: Pan.what;
+                    changed(index) => { Pan.what = index; }
+                }
+            }
+
+            Param {
+                label: I18n.t("pan.from");
+                value <=> pan-section.pan-from;
+                // Free to go past the picture's edge: the line below says
+                // where that is, it does not stop anyone.
+                minimum: pan-section.pan-zoom ? 0.05 : -10;
+                maximum: pan-section.pan-zoom ? 8 : 10;
+                step: 0.005;
+                default-value: pan-section.pan-zoom ? 1 : 0;
+                fmt: pan-section.pan-zoom ? ParamFormat.fraction : ParamFormat.centred;
+                unit: "%";
+                unit-scale: 100;
+                changed(v) => { Pan.set(Pan.what, "from", v); }
+            }
+
+            Param {
+                label: I18n.t("pan.to");
+                value <=> pan-section.pan-to;
+                minimum: pan-section.pan-zoom ? 0.05 : -10;
+                maximum: pan-section.pan-zoom ? 8 : 10;
+                step: 0.005;
+                default-value: pan-section.pan-zoom ? 1 : 0;
+                fmt: pan-section.pan-zoom ? ParamFormat.fraction : ParamFormat.centred;
+                unit: "%";
+                unit-scale: 100;
+                changed(v) => { Pan.set(Pan.what, "to", v); }
+            }
+
+            Param {
+                label: I18n.t("pan.start");
+                value <=> pan-section.pan-start;
+                minimum: 0;
+                maximum: pan-section.pan-row.length;
+                step: 0.01;
+                default-value: 0;
+                fmt: ParamFormat.plain;
+                unit: "s";
+                changed(v) => { Pan.set(Pan.what, "start", v); }
+            }
+
+            Param {
+                label: I18n.t("pan.end");
+                value <=> pan-section.pan-end;
+                minimum: 0;
+                maximum: pan-section.pan-row.length;
+                step: 0.01;
+                default-value: pan-section.pan-row.length;
+                fmt: ParamFormat.plain;
+                unit: "s";
+                changed(v) => { Pan.set(Pan.what, "end", v); }
+            }
+
+            if pan-section.pan-row.keyed: Row {
+                label: I18n.t("pan.ease");
+                Select {
+                    options: [I18n.t("pan.even"), I18n.t("pan.soft"), I18n.t("pan.easeIn"), I18n.t("pan.easeOut")];
+                    placeholder: I18n.t("pan.custom");
+                    // Set again whenever the row's word changes (#250).
+                    property <int> shown: pan-section.pan-row.ease;
+                    current: self.shown;
+                    changed shown => { self.current = self.shown; }
+                    changed(index) => { Pan.ease(Pan.what, index); }
+                }
+            }
+
+            if pan-section.pan-row.keyed: Row {
+                label: I18n.t("pan.keysLabel");
+                if pan-section.pan-row.keys > 2: Button {
+                    label: I18n.t("pan.trim");
+                    horizontal-stretch: 1;
+                    clicked => { Pan.trim(Pan.what); }
+                }
+                Button {
+                    label: I18n.t("pan.remove");
+                    horizontal-stretch: 1;
+                    clicked => { Pan.remove(Pan.what); }
+                }
+            }
+
+            if pan-section.pan-row.hint != "": HorizontalLayout {
+                padding-left: Theme.pad;
+                padding-right: Theme.pad;
+                padding-top: 2px;
+                padding-bottom: 4px;
+                Text {
+                    text: pan-section.pan-row.hint;
+                    color: pan-section.pan-row.beyond ? Theme.warn : Theme.fg-muted;
+                    font-size: Theme.fs-sm;
+                    wrap: word-wrap;
+                }
             }
         }
     }

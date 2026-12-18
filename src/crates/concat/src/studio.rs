@@ -69,6 +69,7 @@ mod menus;
 mod merge_words_tests;
 mod monitor;
 mod overview;
+mod pan;
 mod placing;
 mod project_files;
 mod project_zip;
@@ -763,6 +764,8 @@ pub struct Models {
     pub transition_groups: Rc<VecModel<SharedString>>,
     /// Fork: the lines of the phone's "On the clip" sheet.
     pub clip_overview: Rc<VecModel<ClipOverviewData>>,
+    /// Fork: the pan's rows - across, down, zoom - for the selected picture.
+    pub pan_rows: Rc<VecModel<PanData>>,
     /// The selected clip's two chains and their knobs.
     pub applied_visual: Rc<VecModel<AppliedEntryData>>,
     pub applied_audio: Rc<VecModel<AppliedEntryData>>,
@@ -874,6 +877,7 @@ impl Models {
             audio_groups: Rc::new(VecModel::default()),
             transition_groups: Rc::new(VecModel::default()),
             clip_overview: Rc::new(VecModel::default()),
+            pan_rows: Rc::new(VecModel::default()),
             applied_visual: Rc::new(VecModel::default()),
             applied_audio: Rc::new(VecModel::default()),
             visual_params: Rc::new(VecModel::default()),

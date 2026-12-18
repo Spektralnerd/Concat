@@ -368,6 +368,12 @@ impl Studio {
 
         editor.set_selected_clip(self.selected());
         sync(&models.clip_overview, self.clip_overview());
+        let (pans, summary) = self.pan_rows();
+        sync(&models.pan_rows, pans);
+        let pan = app.global::<Pan>();
+        if pan.get_summary().as_str() != summary {
+            pan.set_summary(summary.into());
+        }
         editor.set_selected_transition(self.selected_transition_data());
         let (knobs, choices) = self.transition_knobs();
         sync(&models.transition_knobs, knobs);

@@ -274,7 +274,7 @@ impl Studio {
     /// the step the same knob's last edit made within a moment of it, the
     /// way the inspector's commits fold: a drag across the softness is one
     /// undo, not forty.
-    fn apply_knob(&mut self, key: String, command: Command) {
+    pub(super) fn apply_knob(&mut self, key: String, command: Command) {
         self.flush_commit();
         let now = std::time::Instant::now();
         let continues = self
